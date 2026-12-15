@@ -8,7 +8,9 @@ name: Static epdfinfo
 # Linux: fully static, built on Alpine (server/static/build-linux).
 # macOS: poppler and its libraries static, only macOS's own libraries
 # dynamic (server/static/build-macos), for macOS 12 and later; signed
-# and notarized by release.yml.  Windows: built with MSYS2 UCRT64, with
+# and notarized by release.yml.  Both architectures are built on Apple
+# silicon, x86_64 as a cross build run under Rosetta: Homebrew no longer
+# supports Intel Macs, and its build tools no longer install there.  Windows: built with MSYS2 UCRT64, with
 # the DLLs it needs in its directory, uploaded as that directory.  The
 # libraries built from source are
 # cached under the latest poppler version and the hash of
@@ -102,16 +104,23 @@ jobs:
           - arch: arm64
             runner: macos-latest
           - arch: x86_64
-            runner: macos-15-intel
+            runner: macos-latest
     env:
       HOMEBREW_NO_AUTO_UPDATE: 1
       HOMEBREW_NO_INSTALL_CLEANUP: 1
+      ARCH: ${{ matrix.arch }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
 
       - name: Install the build tools
         run: brew install meson ninja autoconf automake pkg-config
+
+      # The test programs of configure and the smoke test run the x86_64
+      # programs.
+      - name: Install Rosetta
+        if: matrix.arch == 'x86_64'
+        run: sudo softwareupdate --install-rosetta --agree-to-license
 
       - name: Find the latest poppler
         id: poppler
