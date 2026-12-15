@@ -1571,11 +1571,7 @@ See also `pdf-view-use-imagemagick'."
 (defun pdf-view-create-page (page &optional window)
   "Create an image of PAGE for display on WINDOW."
   (let* ((size (pdf-view-desired-image-size page window))
-         (data (pdf-cache-renderpage
-                page (car size)
-                (if pdf-view-use-scaling
-                    (* 2 (car size))
-                  (car size))))
+         (data (pdf-cache-renderpage page (car size) (car size)))
          (hotspots (pdf-view-apply-hotspot-functions
                     window page size)))
     (pdf-view-create-image data
@@ -1647,8 +1643,7 @@ It is on `pdf-info-close-document-hook'."
     (let ((request (pop pdf-view--render-queue)))
       (when (pdf-view--render-request-current-p request)
         (pcase-let ((`(,page ,_window ,width ,_generation) request))
-          (if (pdf-cache-lookup-image
-               page width (if pdf-view-use-scaling (* 2 width) width))
+          (if (pdf-cache-lookup-image page width width)
               (pdf-view--render-finish-later request)
             (let* ((buffer (current-buffer))
                    (pdf-info-asynchronous

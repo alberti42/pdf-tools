@@ -473,7 +473,6 @@ what this function does."
          (pdf-cache-pagelinks
           (pdf-view-current-page)))))))))
 
-(defvar pdf-view-use-scaling)
 (defun pdf-cache--prefetch-pages (window image-width)
   "Internal function to prefetch pages and store them in the cache.
 
@@ -482,12 +481,7 @@ WINDOW and IMAGE-WIDTH decide the page and scale of the final image."
              (pdf-util-pdf-buffer-p))
     (let ((page (pop pdf-cache--prefetch-pages)))
       (while (and page
-                  (pdf-cache-lookup-image
-                   page
-                   image-width
-                   (if pdf-view-use-scaling
-                       (* 2 image-width)
-                     image-width)))
+                  (pdf-cache-lookup-image page image-width image-width))
         (setq page (pop pdf-cache--prefetch-pages)))
       (pdf-util-debug
         (when (null page)

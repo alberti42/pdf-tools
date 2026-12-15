@@ -436,6 +436,30 @@ Emacs on CI lacks PNG support."
           (should (equal 900 (plist-get props :width)))
           (should (equal 1165 (plist-get props :height))))))))
 
+(ert-deftest pdf-view-create-page-renders-at-the-width-it-needs ()
+  "A cached image of another width is not used; the page is rendered anew.
+`create-image' and `pdf-view-image-type' are replaced because Emacs on
+CI lacks PNG support."
+  (pdf-test-with-test-pdf
+    (pdf-view-mode)
+    (let ((pdf-view-use-scaling t)
+          rendered data)
+      (cl-letf (((symbol-function 'pdf-cache-pagesize) (lambda (_) '(612 . 792)))
+                ((symbol-function 'pdf-info-renderpage)
+                 (lambda (_page width &rest _) (push width rendered) "fresh"))
+                ((symbol-function 'pdf-view-image-type) (lambda () 'png))
+                ((symbol-function 'create-image)
+                 (lambda (d &rest _) (setq data d))))
+        (let ((pdf-view-display-size 1.0)
+              (pdf-view-max-image-width 600))
+          (pdf-cache-put-image 1 900 "wider")
+          (pdf-view-create-page 1)
+          (should (equal '(600) rendered))
+          (should (equal "fresh" data))
+          (pdf-view-create-page 1)
+          (should (equal '(600) rendered))
+          (should (equal "fresh" data)))))))
+
 (ert-deftest pdf-view-displayed-page-size-applies-relief-rotation-and-slice ()
   "The displayed size follows the image through relief, rotation and slice.
 
