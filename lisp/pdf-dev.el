@@ -25,6 +25,8 @@
 
 ;;; Code:
 
+(require 'pdf-info)
+
 (defvar pdf-dev-root-directory
   (file-name-directory
    (directory-file-name

@@ -37,6 +37,7 @@
 
 (declare-function pdf-view-mode "pdf-view.el")
 (declare-function pdf-view-interactive "pdf-view.el")
+(declare-function pdf-view-goto-page "pdf-view.el")
 
 ;; * ================================================================== *
 ;; * Variables
