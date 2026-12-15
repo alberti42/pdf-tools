@@ -974,14 +974,40 @@ Returns OUT-FILE.
 See url `http://www.imagemagick.org/script/convert.php'."
   (pdf-util-assert-convert-program)
   (let* ((cmds (pdf-util-convert--create-commands spec))
-         (status (apply #'call-process
-                        pdf-util-convert-program nil
-                        (get-buffer-create "*pdf-util-convert-output*")
-                        nil
-                        `(,in-file ,@cmds ,out-file))))
+         (output (get-buffer-create "*pdf-util-convert-output*"))
+         (status (progn
+                   (with-current-buffer output (erase-buffer))
+                   (apply #'call-process
+                          pdf-util-convert-program nil output nil
+                          `(,in-file ,@cmds ,out-file)))))
     (unless (and (numberp status) (= 0 status))
-      (error "The convert program exited with error status: %s" status))
+      (let ((message (pdf-util-convert--error-message output)))
+        (cond
+         ((null message)
+          (error "The convert program exited with error status: %s" status))
+         ((string-match-p "font" message)
+          (error "%s (name a font file with -font, e.g. in `%s')"
+                 message 'pdf-links-read-link-convert-commands))
+         (t (error "%s" message)))))
     out-file))
+
+(defun pdf-util-convert--error-message (buffer)
+  "Return the last error ImageMagick wrote in BUFFER, or nil.
+Its warnings, e.g. that the convert command is deprecated, are skipped,
+and so is the place in its source, \" @ error/annotate.c/...\"."
+  (with-current-buffer buffer
+    (goto-char (point-max))
+    (let (message done)
+      (while (not (or message done))
+        (let ((line (buffer-substring-no-properties
+                     (line-beginning-position) (line-end-position))))
+          (unless (or (string-match-p "\\`[ \t]*\\'" line)
+                      (string-prefix-p "WARNING" line))
+            (setq message (replace-regexp-in-string " @ .*\\'" "" line))))
+        (if (= (line-beginning-position) (point-min))
+            (setq done t)
+          (forward-line -1)))
+      message)))
 
 (defun pdf-util-convert-asynch (in-file out-file &rest spec-and-callback)
   "Like `pdf-util-convert', but asynchronous.

@@ -41,3 +41,22 @@
                                        (downcase b))
                                 1
                               -1)))))))
+
+(ert-deftest pdf-util-convert-reports-the-error-of-imagemagick ()
+  "A failure of convert signals ImageMagick's error, without its warnings.
+An error about a font names the option to set it in."
+  (let ((program (make-temp-file "convert" nil ".sh"
+                                 (concat "#!/bin/sh\n"
+                                         "echo 'WARNING: The convert command is deprecated in IMv7' >&2\n"
+                                         "echo >&2\n"
+                                         "echo \"convert: unable to read font \\`' @ error/annotate.c/RenderFreetype/1704.\" >&2\n"
+                                         "exit 1\n"))))
+    (unwind-protect
+        (let ((pdf-util-convert-program program))
+          (set-file-modes program #o755)
+          (should (equal (cadr (should-error (pdf-util-convert "in.png" "out.png")))
+                         (concat "convert: unable to read font `'"
+                                 (format-message
+                                  " (name a font file with -font, e.g. in `%s')"
+                                  'pdf-links-read-link-convert-commands)))))
+      (delete-file program))))
