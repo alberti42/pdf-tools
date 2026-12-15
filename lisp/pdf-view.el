@@ -438,7 +438,6 @@ is the window to check.  SPEC nil reads no argument."
 
 (defvar pdf-view-mode-map
   (let ((map (make-sparse-keymap)))
-    (set-keymap-parent map image-mode-map)
     (define-key map (kbd "Q")         'kill-current-buffer)
     ;; Navigation in the document
     (define-key map (kbd "n")         'pdf-view-next-page-command)
@@ -517,6 +516,21 @@ is the window to check.  SPEC nil reads no argument."
                        image-increase-speed image-decrease-speed
                        image-reset-speed image-reverse-speed))
       (define-key map (vector 'remap command) #'undefined))
+    ;; The prefix `i' of `image-mode-map' binds the undefined commands
+    ;; crop, cut and flip.  Emacs merges the prefix maps of `i' in a map
+    ;; and in its parents, up to the first parent that binds `i' to a
+    ;; command.  A map between this one and `image-mode-map' binds `i'
+    ;; to `undefined', so that `i' holds only the keys bound here.
+    (let ((parent (make-sparse-keymap))
+          (image-map (make-sparse-keymap)))
+      (set-keymap-parent parent image-mode-map)
+      (define-key parent "i" #'undefined)
+      (set-keymap-parent map parent)
+      (define-key image-map "+" #'pdf-view-enlarge)
+      (define-key image-map "-" #'pdf-view-shrink)
+      (define-key image-map "r" #'pdf-view-rotate)
+      (define-key image-map "o" #'image-save)
+      (define-key map "i" image-map))
     ;; Fit the image to the window
     (define-key map "W"               'pdf-view-fit-width-to-window)
     (define-key map "H"               'pdf-view-fit-height-to-window)

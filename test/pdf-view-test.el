@@ -651,7 +651,14 @@ and so does one whose file changed on disk."
                      image-increase-speed image-decrease-speed
                      image-reset-speed image-reverse-speed))
     (should (eq (command-remapping command nil pdf-view-mode-map)
-                'undefined))))
+                'undefined)))
+  (let (keys)
+    (map-keymap (lambda (key binding)
+                  (push (cons (single-key-description key) binding) keys))
+                (lookup-key pdf-view-mode-map "i"))
+    (should (equal (sort keys (lambda (a b) (string< (car a) (car b))))
+                   '(("+" . pdf-view-enlarge) ("-" . pdf-view-shrink)
+                     ("o" . image-save) ("r" . pdf-view-rotate))))))
 
 (ert-deftest pdf-view-render-options-from-modes ()
   (with-temp-buffer
