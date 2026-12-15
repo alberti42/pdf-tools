@@ -490,18 +490,25 @@ WINDOW and IMAGE-WIDTH decide the page and scale of the final image."
         (let* ((buffer (current-buffer))
                (pdf-info-asynchronous
                 (lambda (status data)
-                  (when (and (null status)
-                             (eq window
-                                 (selected-window))
-                             (eq buffer (window-buffer)))
-                    (with-current-buffer (window-buffer)
+                  (when (buffer-live-p buffer)
+                    (with-current-buffer buffer
                       (when (derived-mode-p 'pdf-view-mode)
-                        (pdf-cache-put-image
-                         page image-width data)
-                        (image-size (pdf-view-create-page page))
-                        (pdf-util-debug
-                          (message "Prefetched page %s." page))
-                        (pdf-cache--prefetch-pages window image-width)))))))
+                        ;; The page is kept even if WINDOW is no longer
+                        ;; selected: the cache belongs to the buffer.
+                        (unless status
+                          (pdf-cache-put-image page image-width data))
+                        (if (and (null status)
+                                 (eq window (selected-window))
+                                 (eq buffer (window-buffer window)))
+                            (progn
+                              (image-size (pdf-view-create-page page window))
+                              (pdf-util-debug
+                                (message "Prefetched page %s." page))
+                              (pdf-cache--prefetch-pages window image-width))
+                          ;; Empty the list, or `pdf-cache--prefetch-start'
+                          ;; refuses to start again until a command runs
+                          ;; in this buffer.
+                          (pdf-cache--prefetch-stop))))))))
           (condition-case err
               (pdf-info-renderpage page image-width)
             (error

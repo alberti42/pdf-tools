@@ -94,3 +94,45 @@
     (should (equal '(t 612 . 792) (pdf-cache--data-get 'pagesize 2)))
     (should-not (car (pdf-cache--data-get 'boundingbox 2)))
     (should-not (car (pdf-cache--data-get 'boundingbox 3)))))
+
+(defmacro pdf-cache-test-with-prefetch-reply (&rest body)
+  "Run BODY with test.pdf shown in the selected window and pages 2 to 4
+waiting to be prefetched, page 2 sent to the server.  BODY gets
+`window', the window, `buffer', the PDF buffer, and `reply', the
+function the server's answer for page 2 is given to."
+  (declare (indent 0) (debug t))
+  `(pdf-test-with-test-pdf
+     (pdf-view-mode)
+     (let ((buffer (current-buffer))
+           (window (selected-window))
+           reply)
+       (unwind-protect
+           (cl-letf (((symbol-function 'pdf-info-renderpage)
+                      (lambda (&rest _) (setq reply pdf-info-asynchronous) nil))
+                     ((symbol-function 'pdf-view-create-page) #'ignore)
+                     ((symbol-function 'image-size) #'ignore))
+             (set-window-buffer window buffer)
+             (setq pdf-cache--prefetch-pages (list 2 3 4))
+             (pdf-cache--prefetch-pages window 100)
+             (should reply)
+             ,@body)
+         (delete-other-windows window)))))
+
+(ert-deftest pdf-cache-prefetch-keeps-the-page-after-the-window-changes ()
+  "The page being prefetched is kept when another window is selected.
+The pages left to prefetch are forgotten, so prefetching starts again."
+  (pdf-cache-test-with-prefetch-reply
+    (select-window (split-window window))
+    (set-window-buffer (selected-window) (get-buffer-create "*scratch*"))
+    (funcall reply nil "page 2")
+    (with-current-buffer buffer
+      (should (equal "page 2" (pdf-cache-lookup-image 2 100 100)))
+      (should-not pdf-cache--prefetch-pages))))
+
+(ert-deftest pdf-cache-prefetch-forgets-the-pages-after-an-error ()
+  "After an error for the page being prefetched, the pages left are forgotten."
+  (pdf-cache-test-with-prefetch-reply
+    (funcall reply 'error "no such page")
+    (with-current-buffer buffer
+      (should-not (pdf-cache-lookup-image 2 100 100))
+      (should-not pdf-cache--prefetch-pages))))
