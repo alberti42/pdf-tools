@@ -473,6 +473,7 @@ what this function does."
          (pdf-cache-pagelinks
           (pdf-view-current-page)))))))))
 
+(defvar pdf-view--document-generation)
 (defun pdf-cache--prefetch-pages (window image-width)
   "Internal function to prefetch pages and store them in the cache.
 
@@ -488,11 +489,16 @@ WINDOW and IMAGE-WIDTH decide the page and scale of the final image."
           (message  "Prefetching done.")))
       (when page
         (let* ((buffer (current-buffer))
+               (generation pdf-view--document-generation)
                (pdf-info-asynchronous
                 (lambda (status data)
                   (when (buffer-live-p buffer)
                     (with-current-buffer buffer
                       (when (derived-mode-p 'pdf-view-mode)
+                        ;; A reply for a document since closed, e.g. by a
+                        ;; revert, may show what the file no longer has.
+                        (when (not (eq generation pdf-view--document-generation))
+                          (setq status 'closed))
                         ;; The page is kept even if WINDOW is no longer
                         ;; selected: the cache belongs to the buffer.
                         (unless status

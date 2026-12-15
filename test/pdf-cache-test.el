@@ -136,3 +136,13 @@ The pages left to prefetch are forgotten, so prefetching starts again."
     (with-current-buffer buffer
       (should-not (pdf-cache-lookup-image 2 100 100))
       (should-not pdf-cache--prefetch-pages))))
+
+(ert-deftest pdf-cache-prefetch-drops-the-page-of-a-closed-document ()
+  "A page prefetched before the document was closed is not cached.
+The pages left to prefetch are forgotten."
+  (pdf-cache-test-with-prefetch-reply
+    (cl-incf pdf-view--document-generation)
+    (funcall reply nil "old page 2")
+    (with-current-buffer buffer
+      (should-not (pdf-cache-lookup-image 2 100 100))
+      (should-not pdf-cache--prefetch-pages))))
