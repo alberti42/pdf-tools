@@ -146,3 +146,39 @@ The pages left to prefetch are forgotten."
     (with-current-buffer buffer
       (should-not (pdf-cache-lookup-image 2 100 100))
       (should-not pdf-cache--prefetch-pages))))
+
+(ert-deftest pdf-cache-put-image-drops-the-least-recently-used ()
+  "Outside `pdf-view-mode', the least recently used image is dropped."
+  (with-temp-buffer
+    (let ((pdf-cache-image-limit 2)
+          pdf-cache--image-cache)
+      (pdf-cache-put-image 1 100 "1")
+      (pdf-cache-put-image 2 100 "2")
+      (pdf-cache-get-image 1 100 100)
+      (pdf-cache-put-image 3 100 "3")
+      (should (equal '(3 1) (mapcar #'car pdf-cache--image-cache)))
+      (let ((pdf-cache-image-limit 0))
+        (pdf-cache-put-image 4 100 "4")
+        (should-not pdf-cache--image-cache)))))
+
+(ert-deftest pdf-cache-put-image-drops-an-unused-width-first ()
+  "An image of a width no window needs is dropped before older ones.
+An image with a hash value counts as needed."
+  (pdf-test-with-test-pdf
+    (pdf-view-mode)
+    (set-window-buffer (selected-window) (current-buffer))
+    (let ((pdf-cache-image-limit 3)
+          (width (lambda (page)
+                   (car (pdf-view-desired-image-size page (selected-window))))))
+      (pdf-cache-clear-images)
+      (pdf-cache-put-image 1 1 "hash" 'hash)
+      (pdf-cache-put-image 1 (funcall width 1) "1")
+      (pdf-cache-put-image 2 (1+ (funcall width 2)) "2, wider")
+      (pdf-cache-put-image 3 (funcall width 3) "3")
+      (should (equal '("3" "1" "hash")
+                     (mapcar (lambda (image) (nth 2 image))
+                             pdf-cache--image-cache)))
+      (pdf-cache-put-image 4 (funcall width 4) "4")
+      (should (equal '("4" "3" "1")
+                     (mapcar (lambda (image) (nth 2 image))
+                             pdf-cache--image-cache))))))

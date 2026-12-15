@@ -38,7 +38,10 @@
 ;; * ================================================================== *
 
 (defcustom pdf-cache-image-limit 64
-  "Maximum number of cached PNG images per buffer."
+  "Maximum number of cached PNG images per buffer.
+When the cache is full, the least recently used image is dropped that no
+window needs at its width, as after a window changed its size; if each
+image is needed, the least recently used image."
   :type 'integer
   :group 'pdf-cache
   :group 'pdf-view)
@@ -303,14 +306,41 @@ This function always returns nil."
   (push (pdf-cache--make-image page width data hash)
         pdf-cache--image-cache)
   ;; Forget old image(s).
-  (when (> (length pdf-cache--image-cache)
-           pdf-cache-image-limit)
-    (if (> pdf-cache-image-limit 1)
-        (setcdr (nthcdr (1- pdf-cache-image-limit)
-                        pdf-cache--image-cache)
-                nil)
-      (setq pdf-cache--image-cache nil)))
+  (let ((windows (and (derived-mode-p 'pdf-view-mode)
+                      (get-buffer-window-list nil nil t))))
+    (while (and pdf-cache--image-cache
+                (> (length pdf-cache--image-cache)
+                   (max 0 pdf-cache-image-limit)))
+      (setq pdf-cache--image-cache
+            (delq (pdf-cache--image-to-drop windows)
+                  pdf-cache--image-cache))))
   nil)
+
+(defun pdf-cache--image-needed-p (image windows)
+  "Return non-nil if one of WINDOWS shows the page of IMAGE at its width.
+
+An image with a hash value is not a page as a window shows it, and
+counts as needed; so does an image of a page whose size is not cached.
+The width a window needs is computed from the cached size, without
+asking the server: this runs when a reply of the server arrives."
+  (let ((page (pdf-cache--image/page image))
+        (width (pdf-cache--image/width image)))
+    (or (pdf-cache--image/hash image)
+        (not (car (pdf-cache--data-get 'pagesize page)))
+        (cl-some (lambda (window)
+                   (eql width (car (pdf-view-desired-image-size page window))))
+                 windows))))
+
+(defun pdf-cache--image-to-drop (windows)
+  "Return the image to drop from the cache, which holds one too many.
+
+It is the least recently used image that none of WINDOWS needs at its
+width, or, if each is needed, the least recently used image."
+  (let ((images (reverse pdf-cache--image-cache)))
+    (or (cl-find-if-not (lambda (image)
+                          (pdf-cache--image-needed-p image windows))
+                        images)
+        (car images))))
 
 (defun pdf-cache-clear-images ()
   "Clear the image cache."
