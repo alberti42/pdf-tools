@@ -7,7 +7,9 @@
 #   build-macos epdfinfo   build epdfinfo against them, into $OUT
 #
 # Run from the server directory, with meson, ninja, cmake, pkg-config and
-# the autotools installed, e.g. from Homebrew.  No Homebrew library is
+# the autotools installed, e.g. from Homebrew.  ARCH, arm64 or x86_64,
+# chooses the architecture; the Mac's own by default, and the other one
+# needs Rosetta (see deps-macos).  No Homebrew library is
 # used: pkg-config sees only $PREFIX, CMake ignores Homebrew's prefix,
 # and the last step checks what epdfinfo loads.  Meson builds what a
 # library needs and macOS lacks, e.g. libintl, from its wrap files.
@@ -23,13 +25,18 @@ epdfinfo() {
     # Generated here, whatever a copy of the directory brought along.
     autoreconf -fi
     # poppler is C++: its static library needs the C++ runtime.
-    ./configure -q PKG_CONFIG="pkg-config --static" LIBS="-lc++" \
-                CFLAGS="-O2 -mmacosx-version-min=$MACOSX_DEPLOYMENT_TARGET"
+    ./configure -q $CONFIGURE_HOST PKG_CONFIG="pkg-config --static" LIBS="-lc++" \
+                CFLAGS="-O2 -arch $ARCH -mmacosx-version-min=$MACOSX_DEPLOYMENT_TARGET" \
+                LDFLAGS="-arch $ARCH"
     make clean
     make -s
     mkdir -p "$OUT"
     cp epdfinfo "$OUT/"
     strip "$OUT/epdfinfo"
+    if [ "$(lipo -archs "$OUT/epdfinfo")" != "$ARCH" ]; then
+        echo "epdfinfo is built for $(lipo -archs "$OUT/epdfinfo"), not $ARCH"
+        exit 1
+    fi
     # Only macOS's own libraries may be loaded.
     if otool -L "$OUT/epdfinfo" | tail -n +2 \
             | grep -v -e '^[[:space:]]*/usr/lib/' -e '^[[:space:]]*/System/'; then
@@ -46,7 +53,7 @@ epdfinfo() {
         echo "From macOS: libc++, zlib, bzip2, expat, iconv"
     } > "$OUT/VERSIONS.txt"
     otool -L "$OUT/epdfinfo"
-    echo "Built epdfinfo with poppler $(cat "$PREFIX/poppler-version"), for macOS $MACOSX_DEPLOYMENT_TARGET and later"
+    echo "Built epdfinfo with poppler $(cat "$PREFIX/poppler-version"), for macOS $MACOSX_DEPLOYMENT_TARGET and later, $ARCH"
 }
 
 case ${1:-} in

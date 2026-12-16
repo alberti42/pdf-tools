@@ -9,6 +9,22 @@ SRC=${SRC:-${TMPDIR:-/tmp}/epdfinfo-static-src}
 JOBS=$(sysctl -n hw.ncpu 2>/dev/null || echo 4)
 
 export MACOSX_DEPLOYMENT_TARGET=${MACOSX_DEPLOYMENT_TARGET:-12.0}
+
+# The architecture to build for, arm64 or x86_64; the Mac's own by
+# default.  For the other one, the build is a cross build: CMake gets
+# CMAKE_OSX_ARCHITECTURES, configure --host and -arch, and meson a cross
+# file.  Its programs run under Rosetta, e.g. those configure tests with.
+ARCH=${ARCH:-$(uname -m)}
+case $ARCH in
+    arm64) HOST=aarch64-apple-darwin; CPU_FAMILY=aarch64 ;;
+    x86_64) HOST=x86_64-apple-darwin; CPU_FAMILY=x86_64 ;;
+    *) echo "ARCH must be arm64 or x86_64, not $ARCH" >&2; exit 2 ;;
+esac
+if [ "$ARCH" = "$(uname -m)" ]; then
+    CONFIGURE_HOST=
+else
+    CONFIGURE_HOST=--host=$HOST
+fi
 export PKG_CONFIG_LIBDIR="$PREFIX/lib/pkgconfig"
 unset PKG_CONFIG_PATH
 
@@ -56,12 +72,44 @@ cmake_build() {
           -DCMAKE_PREFIX_PATH="$PREFIX" \
           -DCMAKE_IGNORE_PREFIX_PATH="/opt/homebrew;/usr/local" \
           -DCMAKE_OSX_DEPLOYMENT_TARGET="$MACOSX_DEPLOYMENT_TARGET" \
+          -DCMAKE_OSX_ARCHITECTURES="$ARCH" \
           -DBUILD_SHARED_LIBS=OFF "$@"
     ninja -C "$1/build" -j "$JOBS" install
 }
 
+# A cross file for meson, which in a cross build ignores PKG_CONFIG_LIBDIR
+# in the environment: it names the directory itself.
+meson_cross_file() {
+    cat <<EOF
+[binaries]
+c = ['cc', '-arch', '$ARCH']
+cpp = ['c++', '-arch', '$ARCH']
+objc = ['cc', '-arch', '$ARCH']
+objcpp = ['c++', '-arch', '$ARCH']
+ar = 'ar'
+strip = 'strip'
+pkg-config = 'pkg-config'
+
+[properties]
+pkg_config_libdir = ['$PKG_CONFIG_LIBDIR']
+needs_exe_wrapper = false
+
+[host_machine]
+system = 'darwin'
+subsystem = 'macos'
+kernel = 'xnu'
+cpu_family = '$CPU_FAMILY'
+cpu = '$ARCH'
+endian = 'little'
+EOF
+}
+
 meson_build() {
     dir=$1; shift
+    if [ -n "$CONFIGURE_HOST" ]; then
+        meson_cross_file > "$SRC/meson-cross.ini"
+        set -- --cross-file="$SRC/meson-cross.ini" "$@"
+    fi
     meson setup "$dir/build" "$dir" --prefix="$PREFIX" --libdir=lib \
           --buildtype=release --default-library=static \
           -Dc_args="-mmacosx-version-min=$MACOSX_DEPLOYMENT_TARGET" \
@@ -77,7 +125,7 @@ latest_poppler() {
 
 deps() {
     POPPLER_VERSION=${POPPLER_VERSION:-$(latest_poppler)}
-    echo "Building poppler $POPPLER_VERSION and its libraries for macOS $MACOSX_DEPLOYMENT_TARGET"
+    echo "Building poppler $POPPLER_VERSION and its libraries for macOS $MACOSX_DEPLOYMENT_TARGET, $ARCH"
     rm -rf "$SRC"
     mkdir -p "$SRC" "$PREFIX"
 
@@ -93,8 +141,8 @@ deps() {
     # for a static library, and cairo would then build its own libpng.
     libpng=$(fetch "https://github.com/pnggroup/libpng/archive/refs/tags/v$LIBPNG.tar.gz" "$LIBPNG_SHA256")
     (cd "$libpng" \
-         && ./configure -q --prefix="$PREFIX" --disable-shared --enable-static \
-                CFLAGS="-O2 -mmacosx-version-min=$MACOSX_DEPLOYMENT_TARGET" \
+         && ./configure -q --prefix="$PREFIX" --disable-shared --enable-static $CONFIGURE_HOST \
+                CFLAGS="-O2 -arch $ARCH -mmacosx-version-min=$MACOSX_DEPLOYMENT_TARGET" \
          && make -s -j "$JOBS" install)
     cmake_build "$(fetch "https://github.com/libjpeg-turbo/libjpeg-turbo/releases/download/$LIBJPEG/libjpeg-turbo-$LIBJPEG.tar.gz" "$LIBJPEG_SHA256")" \
                 -DENABLE_SHARED=OFF -DWITH_TURBOJPEG=OFF -DWITH_TOOLS=OFF
