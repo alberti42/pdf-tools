@@ -10,10 +10,10 @@ name: Static epdfinfo
 # dynamic (server/static/build-macos), for macOS 12 and later; signed
 # and notarized by release.yml.  Both architectures are built on Apple
 # silicon, x86_64 as a cross build run under Rosetta: Homebrew no longer
-# supports Intel Macs, and its build tools no longer install there.  Windows: built with MSYS2 UCRT64, with
-# the DLLs it needs in its directory, uploaded as that directory.  The
-# libraries built from source are
-# cached under the latest poppler version and the hash of
+# supports Intel Macs, and its build tools no longer install there.
+# Windows: built with MSYS2 UCRT64, with the DLLs it needs in its
+# directory, uploaded as that directory.  The libraries built from
+# source are cached under the latest poppler version and the hash of
 # server/static/deps-linux or deps-macos: a run builds them again only
 # when poppler has a new release or that file changed.
 
@@ -103,8 +103,10 @@ jobs:
         include:
           - arch: arm64
             runner: macos-latest
+          # Rosetta, which the x86_64 build needs, is mostly removed
+          # from macOS 28: macOS 26, not macos-latest.
           - arch: x86_64
-            runner: macos-latest
+            runner: macos-26
     env:
       HOMEBREW_NO_AUTO_UPDATE: 1
       HOMEBREW_NO_INSTALL_CLEANUP: 1
