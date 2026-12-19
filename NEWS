@@ -1,5 +1,5 @@
 -*- org -*-
-* Version 2.1.1 (unreleased)
+* Version 2.2.0
 ** C-x C-s in the edit buffer of an annotation saves the PDF
 - =C-x C-s= in the buffer that edits the contents of an annotation writes the contents into the annotation, as =C-c C-c= does, and saves the PDF.  The buffer stays open, and its header line names the key.  It asked for a file to write the text into.
 
