@@ -49,7 +49,7 @@ The =merged= branch moves as fixes are added; a release is a tag on it, such as
 set ~pdf-info-epdfinfo-program~ to it, or let =M-x pdf-tools-install= download
 it.
 
-Every file of a release comes with a GitHub attestation of the workflow that
+Every file of a release comes with a [[https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/use-artifact-attestations][GitHub attestation]] of the workflow that
 built it, and with its checksum in =SHA256SUMS=.  To check a downloaded file
 with the GitHub CLI, e.g. the program of release 2.2.0 for Linux on x86_64:
 
