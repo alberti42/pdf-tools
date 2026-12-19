@@ -49,6 +49,20 @@ The =merged= branch moves as fixes are added; a release is a tag on it, such as
 set ~pdf-info-epdfinfo-program~ to it, or let =M-x pdf-tools-install= download
 it.
 
+Every file of a release comes with a GitHub attestation of the workflow that
+built it, and with its checksum in =SHA256SUMS=.  To check a downloaded file
+with the GitHub CLI, e.g. the program of release 2.2.0 for Linux on x86_64:
+
+#+begin_src sh
+gh attestation verify epdfinfo-2.2.0-linux-x86_64.tar.gz -R alberti42/pdf-tools
+#+end_src
+
+The other files are named the same way, e.g.
+=epdfinfo-2.2.0-macos-universal.zip= and =epdfinfo-2.2.0-windows-x86_64.zip=.
+
+=M-x pdf-tools-install= checks the program it downloads against =SHA256SUMS=; it
+does not check the attestation.
+
 *Issues and pull requests.*  We review every issue and pull request submitted to
 [[https://github.com/vedang/pdf-tools][the original project]].  Where it concerns code this fork shares, the fix comes here
 too, usually by cherry-picking the pull request's commits.
