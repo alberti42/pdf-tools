@@ -191,8 +191,8 @@ the release has no program; ask only with `ask'."
             (system-type 'berkeley-unix))
         (should (eq 'build (pdf-tools--epdfinfo-source nil "p")))))))
 
-(ert-deftest pdf-tools-install-builds-when-the-download-fails ()
-  "A download that fails, e.g. offline, falls back to building."
+(ert-deftest pdf-tools-install-does-not-build-when-the-download-fails ()
+  "A download that fails, e.g. offline, is reported, with no build."
   (require 'pdf-tools)
   (let ((pdf-tools-epdfinfo-source 'download)
         (system-type 'gnu/linux)
@@ -205,8 +205,25 @@ the release has no program; ask only with `ask'."
                (lambda (&rest _) (error "Offline")))
               ((symbol-function 'pdf-tools-build-server)
                (lambda (&rest _) (setq built t))))
+      (should (string-match-p
+               "\\`Downloading epdfinfo failed: Offline;"
+               (cadr (should-error (pdf-tools-install t)))))
       (pdf-tools-install t nil t)
-      (should built))))
+      (should-not built))))
+
+(ert-deftest pdf-tools-tar-program-is-the-system-bsdtar ()
+  "On macOS and Windows, the release's .zip is unpacked with the
+system's bsdtar, not with a GNU tar that comes first on `exec-path'."
+  (require 'pdf-tools)
+  (let ((system-type 'darwin))
+    (should (equal "/usr/bin/tar" (pdf-tools--tar-program))))
+  (let ((system-type 'windows-nt)
+        (process-environment (cons "SystemRoot=C:/Windows"
+                                   process-environment)))
+    (should (string-suffix-p "Windows/System32/tar.exe"
+                             (pdf-tools--tar-program))))
+  (let ((system-type 'gnu/linux))
+    (should (equal "tar" (pdf-tools--tar-program)))))
 
 (ert-deftest pdf-tools-download-refuses-an-http-error ()
   "A file the server does not have, e.g. of a release not published yet,

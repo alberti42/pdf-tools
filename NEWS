@@ -14,6 +14,8 @@
 - In a window of a text terminal, the commands that need the pages stop with "PDF preview is not supported in a text terminal", run by a key or by =M-x=, before they prompt.  The commands of page navigation, scrolling, zoom, rotation, slices and the region, those that add or edit an annotation, follow a link or go back in the history do.  Called from Lisp, they run as before.
 - Deleting an annotation closes the buffer that edits its contents, as =C-c C-k= in that buffer does; the changes not committed with =C-c C-c= are discarded without asking.  The buffer stayed open, and =C-c C-c= in it then failed with "No such annotation".
 - The prefix =i= binds only =i += and =i -=, which enlarge and shrink the document, =i r=, which rotates every page, and =i o=, which saves the image of the page.  It also bound =i c=, =i x=, =i h= and =i v=, the image commands that crop, cut and flip, which are undefined in ~pdf-view-mode-map~.
+- On macOS and Windows, ~pdf-tools-download-epdfinfo~ unpacks the release's =.zip= with the system's bsdtar, =/usr/bin/tar= and =tar.exe= in =System32=.  It ran the =tar= that came first on ~exec-path~; a GNU tar there, e.g. of Nix, Homebrew or MSYS2, does not unpack =.zip=, and the download failed with "Could not unpack epdfinfo-2.1.0-macos-universal.zip with tar" (issue #1, reported by afasts3).
+- When the download of epdfinfo fails, ~pdf-tools-install~ reports it as a failed build, and says how to build the program instead; it does not build it.  It built it with =server/autobuild=, which can install packages, e.g. poppler with Homebrew, also with ~pdf-tools-epdfinfo-source~ set to ~download~.
 
 * Version 2.1.0
 ** The repository is alberti42/pdf-tools

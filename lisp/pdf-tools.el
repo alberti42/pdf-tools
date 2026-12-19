@@ -460,6 +460,18 @@ written over in place while it runs is killed when run again (\"Killed:
       (unless renamed
         (ignore-errors (delete-file temp))))))
 
+(defun pdf-tools--tar-program ()
+  "Return the tar program that unpacks the release's file for this system.
+On macOS and Windows 10 and later, it is the system's bsdtar, which
+unpacks .zip: /usr/bin/tar, and tar.exe in System32.  A tar that comes
+first on `exec-path' may be GNU tar, e.g. of Nix, Homebrew or MSYS2,
+which does not unpack .zip.  Elsewhere it is tar, for .tar.gz."
+  (pcase system-type
+    ('darwin "/usr/bin/tar")
+    ('windows-nt (expand-file-name "System32/tar.exe"
+                                   (or (getenv "SystemRoot") "C:/Windows")))
+    (_ "tar")))
+
 (defun pdf-tools-download-epdfinfo (&optional target-directory)
   "Download the ready-made epdfinfo of this version of PDF Tools.
 
@@ -505,11 +517,10 @@ build it with M-x pdf-tools-install"
                         (match-string 1)))))
             (unless (equal expected (pdf-tools--file-sha256 archive))
               (error "%s does not match the checksum of the release" asset)))
-          ;; tar unpacks .tar.gz everywhere, and .zip on macOS and on
-          ;; Windows 10 and later, whose tar is bsdtar.
-          (unless (eq 0 (call-process "tar" nil nil nil
-                                      "-xf" archive "-C" temp))
-            (error "Could not unpack %s with tar" asset))
+          (let ((tar (pdf-tools--tar-program)))
+            (unless (eq 0 (call-process tar nil nil nil
+                                        "-xf" archive "-C" temp))
+              (error "Could not unpack %s with %s" asset tar)))
           (let ((unpacked (expand-file-name
                            (pdf-tools--asset-directory asset) temp)))
             (unless (file-exists-p (expand-file-name executable unpacked))
@@ -560,8 +571,9 @@ server/autobuild; this can install packages.")
 If the `pdf-info-epdfinfo-program' is not running or does not
 appear to be working, get a new one: download the program of this
 version's release, or build it, as `pdf-tools-epdfinfo-source' says.
-A failed download falls back to building.  If this succeeded,
-continue with the activation of the package.
+If the download fails, report it as a failed build, and do not build
+the program instead.  If this succeeded, continue with the activation
+of the package.
 
 If the program works but is older than `pdf-info-epdfinfo-version',
 offer to replace it the same way, and activate the package with the
@@ -636,16 +648,19 @@ expect version %s; get a new one: "
                               pdf-info-epdfinfo-version)
                     "PDF Tools needs the epdfinfo program: "))
             ('download
-             (let ((executable
-                    (condition-case err
-                        (pdf-tools-download-epdfinfo target-directory)
-                      (error
-                       (message "Downloading epdfinfo failed: %s; building it"
-                                (error-message-string err))
-                       nil))))
-               (if executable
-                   (finish executable "Downloaded the PDF Tools server")
-                 (build))))
+             (let* ((failure nil)
+                    (executable
+                     (condition-case err
+                         (pdf-tools-download-epdfinfo target-directory)
+                       (error (setq failure (error-message-string err))
+                              nil))))
+               (finish executable
+                       (if executable
+                           "Downloaded the PDF Tools server"
+                         (format "Downloading epdfinfo failed: %s; to \
+build it instead, set `pdf-tools-epdfinfo-source' to `build' and run \
+M-x pdf-tools-install"
+                                 failure)))))
             ('build (build))
             (_
              (if older
