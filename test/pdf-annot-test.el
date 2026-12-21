@@ -283,6 +283,22 @@ change is asked about."
         (pdf-annot-edit-contents-noselect a)
         (should (= asked 1))))))
 
+;;; Closing the edit buffer
+
+(ert-deftest pdf-annot-edit-contents-commit-kills-the-buffer ()
+  "C-c C-c commits the contents and kills the edit buffer."
+  (pdf-annot-test-with-pdf
+    (let* ((a (pdf-annot-test-add 1 0.1))
+           (edit (pdf-annot-edit-contents-noselect a)))
+      (display-buffer edit)
+      (with-current-buffer edit
+        (insert "a note")
+        (call-interactively (key-binding (kbd "C-c C-c"))))
+      (should-not (buffer-live-p edit))
+      (should (equal "a note"
+                     (pdf-annot-get (pdf-annot-getannot (pdf-annot-get-id a))
+                                    'contents))))))
+
 ;;; Saving from the edit buffer
 
 (ert-deftest pdf-annot-edit-contents-save-saves-the-pdf ()

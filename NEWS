@@ -7,6 +7,9 @@
 ** The edit buffer of an annotation asks only about changed text
 - When another annotation is opened, the edit buffer asks "Save changes to this annotation ?" only if its text differs from the contents of the annotation in the PDF.  A character typed and deleted marks the buffer modified but leaves the text unchanged: nothing is asked.  =C-c C-c= with unchanged text does not change the annotation, and the PDF does not become modified.
 
+** C-c C-c kills the edit buffer of an annotation
+- =C-c C-c= in the edit buffer of an annotation commits the contents and kills the buffer, as =C-c C-k= kills it after discarding the changes.  It buried the buffer, which stayed in the list of buffers and still edited the annotation: a =C-c C-c= or =C-x C-s= in it later wrote its text into the annotation again.
+
 ** The tooltip no longer shows an annotation as a formula image
 - The tooltip of an annotation, and the buffer =*Contents*= of the list of annotations, show the contents as text.  Contents that start with =$= or =\= were compiled as LaTeX with ~org-create-formula-image~ and =dvipng=, and shown as an image.  The default of ~pdf-annot-print-annotation-functions~ is nil.
 - The options ~pdf-annot-latex-string-predicate~ and ~pdf-annot-latex-header~ and the functions ~pdf-annot-print-annotation-latex-maybe~ and ~pdf-annot-print-annotation-latex~ are removed.  Remove them from your configuration: setting one of the options with ~setq~ does nothing, and a call to one of the functions signals ~void-function~.

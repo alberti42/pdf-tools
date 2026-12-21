@@ -2359,9 +2359,9 @@ from the server.  If the annotation cannot be read, return t."
     (set-buffer-modified-p nil)))
 
 (defun pdf-annot-edit-contents-commit ()
-  "Save the change made to the current annotation."
+  "Save the change made to the current annotation, and kill the buffer."
   (interactive)
-  (pdf-annot-edit-contents-finalize t))
+  (pdf-annot-edit-contents-finalize t t))
 
 (defun pdf-annot-edit-contents-save ()
   "Save the change made to the current annotation, and save the PDF.
