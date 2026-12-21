@@ -424,6 +424,19 @@ without text show the header as the text, and no header line."
           (should-not header-line-format)))
     (kill-buffer pdf-annot-child-frame--buffer-name)))
 
+(ert-deftest pdf-annot-child-frame-parameters-override-the-defaults ()
+  "The child frame sets the parameters of `default-frame-alist' that size it.
+
+With (fullscreen . fullboth) in `default-frame-alist', the child
+frame was as large as its parent."
+  (let ((parameters (pdf-annot-child-frame--parameters (selected-frame))))
+    (should (eq (selected-frame) (alist-get 'parent-frame parameters)))
+    (dolist (default '((fullscreen . fullboth)
+                       (right-divider-width . 6)
+                       (bottom-divider-width . 6)))
+      (should (assq (car default) parameters))
+      (should-not (equal default (assq (car default) parameters))))))
+
 (ert-deftest pdf-annot-child-frame-pixels-reads-frame-sizes ()
   "Sizes are columns or lines, a fraction of the parent, or pixels."
   (cl-letf (((symbol-function 'frame-char-width) (lambda (&rest _) 7))

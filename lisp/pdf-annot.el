@@ -2789,41 +2789,51 @@ The frame is invisible until shown."
                   (before-make-frame-hook nil))
               ;; The frame's window shows the current buffer.
               (with-current-buffer buffer
-               (make-frame
-               `((parent-frame . ,parent)
-                 (minibuffer . nil)
-                 (visibility . nil)
-                 (no-accept-focus . t)
-                 (no-focus-on-map . t)
-                 (no-other-frame . t)
-                 (no-special-glyphs . t)
-                 (undecorated . t)
-                 (unsplittable . t)
-                 (skip-taskbar . t)
-                 (desktop-dont-save . t)
-                 (menu-bar-lines . 0)
-                 (tool-bar-lines . 0)
-                 (tab-bar-lines . 0)
-                 (vertical-scroll-bars . nil)
-                 (horizontal-scroll-bars . nil)
-                 ;; The text starts where the header line does.  The
-                 ;; right fringe keeps a `\' off the wrapped lines.
-                 (left-fringe . 0)
-                 (right-fringe . 4)
-                 (internal-border-width . 1)
-                 (child-frame-border-width . 1)
-                 (cursor-type . nil)
-                 (width . 20)
-                 (height . 3)
-                 (font . ,(frame-parameter parent 'font))
-                 (foreground-color
-                  . ,(pdf-annot-child-frame--color :foreground parent))
-                 (background-color
-                  . ,(pdf-annot-child-frame--color :background parent)))))))
+                (make-frame (pdf-annot-child-frame--parameters parent)))))
       (set-window-buffer (frame-root-window frame) buffer)
       (set-window-dedicated-p (frame-root-window frame) t)
       (setq pdf-annot-child-frame--frame frame))
     frame))
+
+(defun pdf-annot-child-frame--parameters (parent)
+  "Return the frame parameters of the child frame of PARENT.
+
+Each parameter of `default-frame-alist' that would change the
+frame's size or look is set here, e.g. (fullscreen . fullboth)
+made the frame as large as PARENT."
+  `((parent-frame . ,parent)
+    (fullscreen . nil)
+    (right-divider-width . 0)
+    (bottom-divider-width . 0)
+    (minibuffer . nil)
+    (visibility . nil)
+    (no-accept-focus . t)
+    (no-focus-on-map . t)
+    (no-other-frame . t)
+    (no-special-glyphs . t)
+    (undecorated . t)
+    (unsplittable . t)
+    (skip-taskbar . t)
+    (desktop-dont-save . t)
+    (menu-bar-lines . 0)
+    (tool-bar-lines . 0)
+    (tab-bar-lines . 0)
+    (vertical-scroll-bars . nil)
+    (horizontal-scroll-bars . nil)
+    ;; The text starts where the header line does.  The
+    ;; right fringe keeps a `\' off the wrapped lines.
+    (left-fringe . 0)
+    (right-fringe . 4)
+    (internal-border-width . 1)
+    (child-frame-border-width . 1)
+    (cursor-type . nil)
+    (width . 20)
+    (height . 3)
+    (font . ,(frame-parameter parent 'font))
+    (foreground-color
+     . ,(pdf-annot-child-frame--color :foreground parent))
+    (background-color
+     . ,(pdf-annot-child-frame--color :background parent))))
 
 (defun pdf-annot-child-frame--color (attribute parent)
   "Return the color ATTRIBUTE of the face `tooltip' in frame PARENT.
