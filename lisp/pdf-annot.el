@@ -2199,18 +2199,22 @@ property."
    "\n"
    (pdf-annot-get a 'contents)))
 
+(defun pdf-annot--attachment-header (a)
+  "Return the header of file attachment A: its file's name and size."
+  (let ((att (pdf-annot-get-attachment a)))
+    (format "File attachment `%s' of %s"
+            (or (cdr (assq 'filename att)) "unnamed")
+            (if (cdr (assq 'size att))
+                (format "size %s" (file-size-human-readable
+                                   (cdr (assq 'size att))))
+              "unknown size"))))
+
 (defun pdf-annot-print-annotation-header (a)
   "Emit a suitable header string for annotation A."
   (let ((header
          (cond
           ((eq 'file (pdf-annot-get a 'type))
-           (let ((att (pdf-annot-get-attachment a)))
-             (format "File attachment `%s' of %s"
-                     (or (cdr (assq 'filename att)) "unnamed")
-                     (if (cdr (assq 'size att))
-                         (format "size %s" (file-size-human-readable
-                                            (cdr (assq 'size att))))
-                       "unknown size"))))
+           (pdf-annot--attachment-header a))
           (t
            (format "%s"
                    (mapconcat
