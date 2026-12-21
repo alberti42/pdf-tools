@@ -2256,20 +2256,31 @@ Used by the default value of `pdf-annot-edit-contents-setup-function'."
                  (function-item text-mode)
                  (function :tag "Other major mode")))
 
+(defun pdf-annot-edit-contents--major-mode (&optional no-warning)
+  "Return the major mode `pdf-annot-edit-contents-major-mode' names.
+
+On Emacs 30.1 and later, look the mode up with `major-mode-remap'.
+If the mode is not defined, return `org-mode', and display a
+warning unless NO-WARNING is non-nil."
+  (let ((mode pdf-annot-edit-contents-major-mode))
+    (when (fboundp 'major-mode-remap)
+      (setq mode (major-mode-remap mode)))
+    (cond
+     ((fboundp mode) mode)
+     (t
+      (unless no-warning
+        (display-warning
+         'pdf-annot
+         (format "Major mode `%s' is not defined; editing in `org-mode'"
+                 mode)))
+      'org-mode))))
+
 (defun pdf-annot-edit-contents-set-major-mode (_a)
   "Turn on `pdf-annot-edit-contents-major-mode' in the current buffer.
 
 If that mode is not defined, display a warning and turn on
 `org-mode'.  Do nothing if the buffer is in that mode already."
-  (let ((mode pdf-annot-edit-contents-major-mode))
-    (when (fboundp 'major-mode-remap)
-      (setq mode (major-mode-remap mode)))
-    (unless (fboundp mode)
-      (display-warning
-       'pdf-annot
-       (format "Major mode `%s' is not defined; editing in `org-mode'"
-               mode))
-      (setq mode 'org-mode))
+  (let ((mode (pdf-annot-edit-contents--major-mode)))
     (unless (eq major-mode mode)
       (funcall mode))))
 
