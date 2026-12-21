@@ -424,6 +424,17 @@ without text show the header as the text, and no header line."
           (should-not header-line-format)))
     (kill-buffer pdf-annot-preview--buffer-name)))
 
+(ert-deftest pdf-annot-preview-has-the-colors-of-a-buffer ()
+  "The preview sets no colors of its own; its border is an option.
+The frame takes its colors from the face `default', as a normal
+frame does."
+  (let* ((pdf-annot-preview-border-width 3)
+         (parameters (pdf-annot-preview--parameters (selected-frame))))
+    (should-not (assq 'background-color parameters))
+    (should-not (assq 'foreground-color parameters))
+    (should (equal 3 (alist-get 'child-frame-border-width parameters)))
+    (should (equal 3 (alist-get 'internal-border-width parameters)))))
+
 (ert-deftest pdf-annot-preview-waits-its-own-delay ()
   "The preview opens after `pdf-annot-preview-delay'.
 

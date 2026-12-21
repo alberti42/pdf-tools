@@ -2567,6 +2567,20 @@ them as the list of annotations does.  A key can be missing, e.g.
 See `pdf-annot-preview-mode'."
   :type 'function)
 
+(defcustom pdf-annot-preview-border-width 1
+  "Width of the border around the preview of an annotation, in pixels.
+
+The face `pdf-annot-preview-border' gives its color.  See
+`pdf-annot-preview-mode'."
+  :type 'natnum)
+
+(defface pdf-annot-preview-border
+  '((((background dark)) :background "gray50")
+    (t :background "gray60"))
+  "Face of the border around the preview of an annotation.
+Its background is the color of the border."
+  :group 'pdf-annot)
+
 (defface pdf-annot-preview-header
   '((t :inherit shadow))
   "Face of the header line of the preview of an annotation."
@@ -2736,6 +2750,7 @@ if the pointer left PARENT."
           (set-window-dedicated-p window nil)
           (set-window-buffer window buffer)
           (set-window-dedicated-p window t))
+        (pdf-annot-preview--set-border frame)
         (pdf-annot-preview--fit frame parent)
         (pdf-annot-preview--place frame parent (cadr mouse) (cddr mouse))
         (setq pdf-annot-preview--annotation a)
@@ -2787,6 +2802,19 @@ if the pointer left PARENT."
                   (default-value 'fringe-indicator-alist)))
       (current-buffer))))
 
+(defun pdf-annot-preview--set-border (frame)
+  "Give the border of FRAME the color of `pdf-annot-preview-border'.
+
+The border is drawn in the face `child-frame-border', or
+`internal-border' where Emacs has no `child-frame-border'; set
+both in FRAME only."
+  (let ((color (face-attribute 'pdf-annot-preview-border :background
+                               nil 'default)))
+    (dolist (face '(internal-border child-frame-border))
+      (when (and (facep face)
+                 (not (equal color (face-attribute face :background frame))))
+        (set-face-background face color frame)))))
+
 (defun pdf-annot-preview--frame (parent buffer)
   "Return the child frame of PARENT, made if needed to show BUFFER.
 
@@ -2836,26 +2864,12 @@ made the frame as large as PARENT."
     ;; right fringe keeps a `\' off the wrapped lines.
     (left-fringe . 0)
     (right-fringe . 4)
-    (internal-border-width . 1)
-    (child-frame-border-width . 1)
+    (internal-border-width . ,pdf-annot-preview-border-width)
+    (child-frame-border-width . ,pdf-annot-preview-border-width)
     (cursor-type . nil)
     (width . 20)
     (height . 3)
-    (font . ,(frame-parameter parent 'font))
-    (foreground-color
-     . ,(pdf-annot-preview--color :foreground parent))
-    (background-color
-     . ,(pdf-annot-preview--color :background parent))))
-
-(defun pdf-annot-preview--color (attribute parent)
-  "Return the color ATTRIBUTE of the face `tooltip' in frame PARENT.
-
-ATTRIBUTE is :foreground or :background.  If `tooltip' does not
-give it, return the color of the face `default'."
-  (let ((color (face-attribute 'tooltip attribute parent t)))
-    (if (or (null color) (eq color 'unspecified))
-        (face-attribute 'default attribute parent)
-      color)))
+    (font . ,(frame-parameter parent 'font))))
 
 (defun pdf-annot-preview--pixels (spec frame parent horizontal)
   "Return the size in pixels that SPEC gives.
