@@ -2805,8 +2805,12 @@ time it shows an annotation."
             mode-line-format nil
             header-line-format
             (and header
-                 (propertize (replace-regexp-in-string "%" "%%" header)
-                             'face 'pdf-annot-preview-header))
+                 (list
+                  ;; The header starts where the text does, after any
+                  ;; margin a mode adds, e.g. `left-margin-width'.
+                  (propertize " " 'display '(space :align-to 0))
+                  (propertize (replace-regexp-in-string "%" "%%" header)
+                              'face 'pdf-annot-preview-header)))
             truncate-lines nil
             word-wrap t
             cursor-type nil

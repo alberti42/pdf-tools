@@ -416,8 +416,12 @@ without text show the header as the text, and no header line."
           (should (equal "* a heading" (buffer-string)))
           (should (eq major-mode 'text-mode))
           (should buffer-read-only)
+          ;; A space aligned to the text area, then the header.
+          (should (equal '(space :align-to 0)
+                         (get-text-property 0 'display
+                                            (car header-line-format))))
           (should (equal "100%% header" (substring-no-properties
-                                          header-line-format))))
+                                          (cadr header-line-format)))))
         (with-current-buffer (pdf-annot-preview--buffer
                               '((contents . "")))
           (should (equal "100% header" (buffer-string)))
