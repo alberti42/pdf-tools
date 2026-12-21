@@ -377,6 +377,96 @@ Contents that start with a dollar sign do not change the mode."
         (should (string-suffix-p "\n$x^2$" text))
         (should-not (get-text-property (1- (length text)) 'display text))))))
 
+;;; The child frame of an annotation
+
+(ert-deftest pdf-annot-child-frame-header-default-joins-three-properties ()
+  "The default header is the subject, author and time of the last change.
+
+An empty one is left out."
+  (let ((a `((type . text) (subject . "Note") (label . "Andrea")
+             (modified . ,(encode-time 0 40 12 21 12 2026)))))
+    (should (equal (format "Note; Andrea; %s"
+                           (current-time-string (alist-get 'modified a)))
+                   (pdf-annot-child-frame-header-default a)))
+    (setf (alist-get 'label a) nil)
+    (should (equal (format "Note; %s"
+                           (current-time-string (alist-get 'modified a)))
+                   (pdf-annot-child-frame-header-default a)))))
+
+(ert-deftest pdf-annot-child-frame-hotspot-carries-the-annotation ()
+  "The help text of a hotspot carries its annotation."
+  (pdf-annot-test-with-pdf
+    (let* ((a (pdf-annot-test-add 1 0.1))
+           (help (plist-get (nth 2 (car (pdf-annot-create-hotspots
+                                         a '(100 . 100))))
+                            'help-echo)))
+      (should (equal (pdf-annot-get-id a)
+                     (pdf-annot-get-id (get-text-property 0 'pdf-annot help)))))))
+
+(ert-deftest pdf-annot-child-frame-buffer-holds-the-contents ()
+  "The buffer holds the contents in the major mode of the edit buffer.
+
+The header goes in the header line, not in the text.  Contents
+without text show the header as the text, and no header line."
+  (unwind-protect
+      (let ((pdf-annot-edit-contents-major-mode 'text-mode)
+            (pdf-annot-child-frame-header-function (lambda (_a) "100% header")))
+        (with-current-buffer (pdf-annot-child-frame--buffer
+                              '((contents . "* a heading\n\n")))
+          (should (equal "* a heading" (buffer-string)))
+          (should (eq major-mode 'text-mode))
+          (should buffer-read-only)
+          (should (equal "100%% header" (substring-no-properties
+                                          header-line-format))))
+        (with-current-buffer (pdf-annot-child-frame--buffer
+                              '((contents . "")))
+          (should (equal "100% header" (buffer-string)))
+          (should-not header-line-format)))
+    (kill-buffer pdf-annot-child-frame--buffer-name)))
+
+(ert-deftest pdf-annot-child-frame-pixels-reads-frame-sizes ()
+  "Sizes are columns or lines, a fraction of the parent, or pixels."
+  (cl-letf (((symbol-function 'frame-char-width) (lambda (&rest _) 7))
+            ((symbol-function 'frame-char-height) (lambda (&rest _) 15))
+            ((symbol-function 'frame-native-width) (lambda (&rest _) 1000))
+            ((symbol-function 'frame-native-height) (lambda (&rest _) 800)))
+    (should (= 560 (pdf-annot-child-frame--pixels 80 nil nil t)))
+    (should (= 150 (pdf-annot-child-frame--pixels 10 nil nil nil)))
+    (should (= 400 (pdf-annot-child-frame--pixels 0.4 nil nil t)))
+    (should (= 800 (pdf-annot-child-frame--pixels 1.0 nil nil nil)))
+    (should (= 600 (pdf-annot-child-frame--pixels '(text-pixels . 600)
+                                                  nil nil t)))))
+
+(ert-deftest pdf-annot-child-frame-show-help-takes-annotations-only ()
+  "The help of an annotation schedules the frame; other help goes on.
+
+Turning the mode off puts the previous `show-help-function' back."
+  (let ((show-help-function #'ignore)
+        (passed 'none)
+        scheduled)
+    (unwind-protect
+        (cl-letf (((symbol-function 'pdf-annot-child-frame--schedule)
+                   (lambda (a _frame) (setq scheduled a)))
+                  ((symbol-function 'pdf-annot-child-frame--possible-p)
+                   (lambda (_frame) t))
+                  ((symbol-function 'mouse-pixel-position)
+                   (lambda () (cons (selected-frame) (cons 10 10)))))
+          (setq show-help-function (lambda (help) (setq passed help)))
+          (pdf-annot-child-frame-mode 1)
+          (should (eq show-help-function #'pdf-annot-child-frame--show-help))
+          (funcall show-help-function
+                   (propertize "Note\ntext" 'pdf-annot '((id . a1))))
+          (should (equal '((id . a1)) scheduled))
+          (should (eq passed 'none))
+          (funcall show-help-function "a button")
+          (should (equal "a button" passed))
+          (funcall show-help-function nil)
+          (should-not passed))
+      (pdf-annot-child-frame-mode -1))
+    (should-not (eq show-help-function #'pdf-annot-child-frame--show-help))
+    (funcall show-help-function "again")
+    (should (equal "again" passed))))
+
 (ert-deftest pdf-annot-first-change-is-recorded-against-the-file ()
   "The table is read before the first change, so that change counts.
 
