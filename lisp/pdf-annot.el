@@ -2318,9 +2318,14 @@ asking. If DO-SAVE is `ask', check with the user if contents
 should be saved.
 
 If DO-KILL is t, kill all windows displaying the annotation
-contents. Else just bury the buffers."
+contents. Else just bury the buffers.
+
+Nothing is saved or asked if the text of the buffer equals the
+contents of the annotation, e.g. after a character was typed and
+deleted, see `pdf-annot-edit-contents--changed-p'."
   (when (buffer-modified-p)
     (cond
+     ((not (pdf-annot-edit-contents--changed-p)))
      ((eq do-save 'ask)
       (save-window-excursion
         (display-buffer (current-buffer) nil (selected-frame))
@@ -2331,6 +2336,19 @@ contents. Else just bury the buffers."
     (set-buffer-modified-p nil))
   (dolist (win (get-buffer-window-list))
     (quit-window do-kill win)))
+
+(defun pdf-annot-edit-contents--changed-p ()
+  "Return non-nil if the edit buffer's text differs from the contents.
+
+The contents are those of the annotation in the PDF now, read
+from the server.  If the annotation cannot be read, return t."
+  (let ((a (and pdf-annot-edit-contents--annotation
+                (ignore-errors
+                  (pdf-annot--ensure-fresh
+                   pdf-annot-edit-contents--annotation)))))
+    (or (null a)
+        (not (equal (buffer-substring-no-properties (point-min) (point-max))
+                    (or (pdf-annot-get a 'contents) ""))))))
 
 (defun pdf-annot-edit-contents-save-annotation ()
   "Internal function to save the contents of the annotation under editing."

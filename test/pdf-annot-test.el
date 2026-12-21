@@ -257,6 +257,32 @@ another annotation leaves the buffer open."
       (pdf-annot-delete a)
       (should-not (buffer-live-p edit)))))
 
+;;; Asking about the changes in the edit buffer
+
+(ert-deftest pdf-annot-edit-contents-asks-only-for-changed-text ()
+  "Opening another annotation asks only if the text was changed.
+
+A character typed and deleted marks the edit buffer modified, but
+leaves its text equal to the contents: nothing is asked.  A real
+change is asked about."
+  (pdf-annot-test-with-pdf
+    (let* ((a (pdf-annot-test-add 1 0.1))
+           (b (pdf-annot-test-add 1 0.2))
+           (edit (pdf-annot-edit-contents-noselect a))
+           (asked 0))
+      (cl-letf (((symbol-function 'y-or-n-p)
+                 (lambda (&rest _) (cl-incf asked) nil)))
+        (with-current-buffer edit
+          (insert "x")
+          (delete-char -1)
+          (should (buffer-modified-p)))
+        (pdf-annot-edit-contents-noselect b)
+        (should (= asked 0))
+        (with-current-buffer edit
+          (insert "x"))
+        (pdf-annot-edit-contents-noselect a)
+        (should (= asked 1))))))
+
 ;;; Saving from the edit buffer
 
 (ert-deftest pdf-annot-edit-contents-save-saves-the-pdf ()
