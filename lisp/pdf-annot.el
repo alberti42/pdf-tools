@@ -2321,22 +2321,50 @@ by a header."
 (put 'pdf-annot-edit-contents--annotation 'permanent-local t)
 (defvar-local pdf-annot-edit-contents--buffer nil)
 
+(defcustom pdf-annot-edit-contents-major-mode 'org-mode
+  "The major mode of the buffer that edits the contents of an annotation.
+
+On Emacs 30.1 and later, the mode is looked up with
+`major-mode-remap' first: with AUCTeX, which maps `latex-mode' to
+`LaTeX-mode', `latex-mode' turns on `LaTeX-mode'.
+
+If the mode is not defined, e.g. `markdown-ts-mode' before Emacs
+31.1, a warning names it and the buffer is in `org-mode'.
+
+Used by the default value of `pdf-annot-edit-contents-setup-function'."
+  :type '(choice (function-item org-mode)
+                 (function-item markdown-ts-mode)
+                 (function-item markdown-mode)
+                 (function-item latex-mode)
+                 (function-item LaTeX-mode)
+                 (function-item text-mode)
+                 (function :tag "Other major mode")))
+
+(defun pdf-annot-edit-contents-set-major-mode (_a)
+  "Turn on `pdf-annot-edit-contents-major-mode' in the current buffer.
+
+If that mode is not defined, display a warning and turn on
+`org-mode'.  Do nothing if the buffer is in that mode already."
+  (let ((mode pdf-annot-edit-contents-major-mode))
+    (when (fboundp 'major-mode-remap)
+      (setq mode (major-mode-remap mode)))
+    (unless (fboundp mode)
+      (display-warning
+       'pdf-annot
+       (format "Major mode `%s' is not defined; editing in `org-mode'"
+               mode))
+      (setq mode 'org-mode))
+    (unless (eq major-mode mode)
+      (funcall mode))))
+
 (defcustom pdf-annot-edit-contents-setup-function
-  (lambda (a)
-    (let ((mode (if (funcall pdf-annot-latex-string-predicate
-                             (pdf-annot-get a 'contents))
-                    'latex-mode
-                  'org-mode)))
-      (unless (derived-mode-p mode)
-        (funcall mode))))
+  #'pdf-annot-edit-contents-set-major-mode
   "A function for setting up, e.g. the major-mode, of the edit buffer.
 
 The function receives one argument, the annotation whose contents
 is about to be edited in this buffer.
 
-The default value turns on `latex-mode' if
-`pdf-annot-latex-string-predicate' returns non-nil on the
-annotation's contents and otherwise `org-mode'."
+The default value turns on `pdf-annot-edit-contents-major-mode'."
   :type 'function)
 
 (defcustom pdf-annot-edit-contents-display-buffer-action

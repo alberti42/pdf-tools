@@ -283,6 +283,46 @@ is saved too."
         (call-interactively (key-binding (kbd "C-x C-s"))))
       (should-not (buffer-modified-p pdf)))))
 
+;;; The major mode of the edit buffer
+
+(ert-deftest pdf-annot-edit-contents-uses-the-major-mode-option ()
+  "The edit buffer is in `pdf-annot-edit-contents-major-mode'.
+
+Contents that start with a dollar sign do not change the mode."
+  (pdf-annot-test-with-pdf
+    (let ((a (pdf-annot-test-add 1 0.1)))
+      (pdf-annot-put a 'contents "$x^2$")
+      (let ((pdf-annot-edit-contents-major-mode 'text-mode))
+        (with-current-buffer (pdf-annot-edit-contents-noselect a)
+          (should (eq major-mode 'text-mode))
+          (should pdf-annot-edit-contents-minor-mode)))
+      (let ((pdf-annot-edit-contents-major-mode 'org-mode))
+        (with-current-buffer (pdf-annot-edit-contents-noselect a)
+          (should (eq major-mode 'org-mode))
+          (should pdf-annot-edit-contents-minor-mode))))))
+
+(ert-deftest pdf-annot-edit-contents-follows-major-mode-remap ()
+  "On Emacs 30.1 and later the mode goes through `major-mode-remap'."
+  (skip-unless (fboundp 'major-mode-remap))
+  (pdf-annot-test-with-pdf
+    (let ((a (pdf-annot-test-add 1 0.1))
+          (pdf-annot-edit-contents-major-mode 'latex-mode)
+          (major-mode-remap-alist '((latex-mode . text-mode))))
+      (with-current-buffer (pdf-annot-edit-contents-noselect a)
+        (should (eq major-mode 'text-mode))))))
+
+(ert-deftest pdf-annot-edit-contents-warns-of-an-undefined-mode ()
+  "A mode that is not defined gives a warning and `org-mode'."
+  (pdf-annot-test-with-pdf
+    (let ((a (pdf-annot-test-add 1 0.1))
+          (pdf-annot-edit-contents-major-mode 'pdf-annot-test-no-such-mode)
+          warned)
+      (cl-letf (((symbol-function 'display-warning)
+                 (lambda (_type message &rest _) (setq warned message))))
+        (with-current-buffer (pdf-annot-edit-contents-noselect a)
+          (should (eq major-mode 'org-mode))))
+      (should (string-match-p "pdf-annot-test-no-such-mode" warned)))))
+
 (ert-deftest pdf-annot-first-change-is-recorded-against-the-file ()
   "The table is read before the first change, so that change counts.
 
