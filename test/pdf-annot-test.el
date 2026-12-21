@@ -424,6 +424,27 @@ without text show the header as the text, and no header line."
           (should-not header-line-format)))
     (kill-buffer pdf-annot-preview--buffer-name)))
 
+(ert-deftest pdf-annot-preview-buffer-mode-hook-runs-after-the-major-mode ()
+  "The hook of the preview's minor mode runs after the major mode.
+It runs again only when the major mode changes."
+  (let ((pdf-annot-edit-contents-major-mode 'text-mode)
+        (pdf-annot-preview-header-function #'ignore)
+        (calls nil))
+    (unwind-protect
+        (let ((pdf-annot-preview-buffer-mode-hook
+               (list (lambda ()
+                       (when pdf-annot-preview-buffer-mode
+                         (push major-mode calls))))))
+          (pdf-annot-preview--buffer '((contents . "one")))
+          (pdf-annot-preview--buffer '((contents . "two")))
+          (should (equal '(text-mode) calls))
+          (with-current-buffer pdf-annot-preview--buffer-name
+            (should pdf-annot-preview-buffer-mode))
+          (let ((pdf-annot-edit-contents-major-mode 'emacs-lisp-mode))
+            (pdf-annot-preview--buffer '((contents . "three"))))
+          (should (equal '(emacs-lisp-mode text-mode) calls)))
+      (kill-buffer pdf-annot-preview--buffer-name))))
+
 (ert-deftest pdf-annot-preview-has-the-colors-of-a-buffer ()
   "The preview sets no colors of its own; its border is an option.
 The frame takes its colors from the face `default', as a normal

@@ -2756,6 +2756,21 @@ if the pointer left PARENT."
         (setq pdf-annot-preview--annotation a)
         (make-frame-visible frame)))))
 
+(define-minor-mode pdf-annot-preview-buffer-mode
+  "Minor mode of the buffer that the preview of an annotation shows.
+
+The preview turns it on after the buffer's major mode, the mode
+`pdf-annot-edit-contents-major-mode' names.  So the functions in
+`pdf-annot-preview-buffer-mode-hook' run in the preview only, after
+that major mode's hooks, e.g. to turn off `display-line-numbers-mode':
+
+  (add-hook \='pdf-annot-preview-buffer-mode-hook
+            (lambda () (display-line-numbers-mode -1)))
+
+They run when the preview's buffer changes its major mode, not each
+time it shows an annotation."
+  :group 'pdf-annot)
+
 (defun pdf-annot-preview--buffer (a)
   "Return the buffer of the child frame, filled with annotation A."
   (let ((contents (replace-regexp-in-string
@@ -2782,8 +2797,7 @@ if the pointer left PARENT."
           (insert contents)
           (let ((mode (pdf-annot-edit-contents--major-mode t)))
             (unless (eq major-mode mode)
-              (funcall mode)))
-          (font-lock-ensure))))
+              (funcall mode))))))
       (goto-char (point-min))
       (setq pdf-annot-preview--header header
             buffer-read-only t
@@ -2800,6 +2814,11 @@ if the pointer left PARENT."
             fringe-indicator-alist
             (cons '(continuation nil nil)
                   (default-value 'fringe-indicator-alist)))
+      ;; A new major mode turned the minor mode off.
+      (unless pdf-annot-preview-buffer-mode
+        (pdf-annot-preview-buffer-mode 1))
+      (unless (equal contents "")
+        (font-lock-ensure))
       (current-buffer))))
 
 (defun pdf-annot-preview--set-border (frame)
