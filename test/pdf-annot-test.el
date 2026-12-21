@@ -460,7 +460,8 @@ frame does."
   "The preview opens after `pdf-annot-preview-delay'.
 
 `tooltip-delay' plays no part.  A preview of another annotation
-closes at once; a preview of the same annotation stays open."
+closes at once.  A preview of the same annotation stays open where
+it is: no timer shows it again."
   (let ((pdf-annot-preview-delay 2.5)
         (tooltip-delay 9)
         (tooltip-short-delay 9)
@@ -474,13 +475,14 @@ closes at once; a preview of the same annotation stays open."
               ((symbol-function 'pdf-annot-preview-hide)
                (lambda () (setq hidden t))))
       (pdf-annot-preview--schedule '((id . annot-1-1)) (selected-frame))
-      (should-not hidden)
       (setq visible t)
+      (setq hidden nil)
       (pdf-annot-preview--schedule '((id . annot-1-0)) (selected-frame))
       (should-not hidden)
+      (should (equal '(2.5) delays))
       (pdf-annot-preview--schedule '((id . annot-1-1)) (selected-frame))
       (should hidden))
-    (should (equal '(2.5 2.5 2.5) delays))))
+    (should (equal '(2.5 2.5) delays))))
 
 (ert-deftest pdf-annot-preview-parameters-override-the-defaults ()
   "The child frame sets the parameters of `default-frame-alist' that size it.

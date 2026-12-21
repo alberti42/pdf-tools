@@ -2709,18 +2709,19 @@ frame and pass HELP to the previous `show-help-function'."
 (defun pdf-annot-preview--schedule (a parent)
   "Show annotation A in a child frame of PARENT, after a delay.
 
-The delay is `pdf-annot-preview-delay'.  If the frame shows
-another annotation, close it at once: the pointer moved from that
-annotation straight onto A."
-  (when (and (pdf-annot-preview--visible-p)
-             (not (equal (pdf-annot-get-id a)
-                         (pdf-annot-get-id pdf-annot-preview--annotation))))
-    (pdf-annot-preview-hide))
-  (when (timerp pdf-annot-preview--timer)
-    (cancel-timer pdf-annot-preview--timer))
-  (setq pdf-annot-preview--timer
-        (run-with-timer pdf-annot-preview-delay
-                        nil #'pdf-annot-preview--show a parent)))
+The delay is `pdf-annot-preview-delay'.  If the frame shows A
+already, do nothing: the frame stays where it opened while the
+pointer moves over A.  If it shows another annotation, close it at
+once: the pointer moved from that annotation straight onto A."
+  (let ((same (and (pdf-annot-preview--visible-p)
+                   (equal (pdf-annot-get-id a)
+                          (pdf-annot-get-id
+                           pdf-annot-preview--annotation)))))
+    (unless same
+      (pdf-annot-preview-hide)
+      (setq pdf-annot-preview--timer
+            (run-with-timer pdf-annot-preview-delay
+                            nil #'pdf-annot-preview--show a parent)))))
 
 (defun pdf-annot-preview-hide ()
   "Close the child frame of an annotation, and cancel its timer."
