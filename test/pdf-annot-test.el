@@ -323,6 +323,18 @@ Contents that start with a dollar sign do not change the mode."
           (should (eq major-mode 'org-mode))))
       (should (string-match-p "pdf-annot-test-no-such-mode" warned)))))
 
+;;; The text of the tooltip
+
+(ert-deftest pdf-annot-print-annotation-shows-a-formula-as-text ()
+  "Contents that start with a dollar sign are shown as text, not as an image."
+  (pdf-annot-test-with-pdf
+    (let ((a (pdf-annot-test-add 1 0.1)))
+      (pdf-annot-put a 'contents "$x^2$")
+      (let ((text (pdf-annot-print-annotation
+                   (pdf-annot-getannot (pdf-annot-get-id a)))))
+        (should (string-suffix-p "\n$x^2$" text))
+        (should-not (get-text-property (1- (length text)) 'display text))))))
+
 (ert-deftest pdf-annot-first-change-is-recorded-against-the-file ()
   "The table is read before the first change, so that change counts.
 

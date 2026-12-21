@@ -30,7 +30,6 @@
 (require 'pdf-links) ;; pdf-annot-read-annot
 (require 'facemenu) ;; list-colors-duplicates
 (require 'faces) ;; color-values
-(require 'org)   ;; org-create-formula-image
 (require 'tablist)
 (require 'cl-lib)
 (require 'seq)
@@ -144,8 +143,7 @@ to \"Joe\"."
             (cons :tag "Squiggly Annotations" (const squiggly) ,markup-properties)
             (cons :tag "Strike-out Annotations" (const strike-out) ,markup-properties))))
 
-(defcustom pdf-annot-print-annotation-functions
-  '(pdf-annot-print-annotation-latex-maybe)
+(defcustom pdf-annot-print-annotation-functions nil
   "A alist of functions for printing annotations, e.g. for the tooltip.
 
 The functions receive the annotation as single argument and
@@ -155,23 +153,6 @@ will be used.
 If all of them return nil, the default function
 `pdf-annot-print-annotation-default' is used."
   :type 'hook)
-
-(defcustom pdf-annot-latex-string-predicate
-  (lambda (str)
-    (and str (string-match "\\`[[:space:]\n]*[$\\]" str)))
-  "A predicate for recognizing LaTeX fragments.
-
-It receives a string and should return non-nil, if string is a
-LaTeX fragment."
-  :type 'function)
-
-(defcustom pdf-annot-latex-header
-  (concat org-format-latex-header
-          "\n\\setlength{\\textwidth}{12cm}")
-  "Header used when latex compiling annotations.
-The default value is `org-format-latex-header' +
-\"\\n\\\\setlength{\\\\textwidth}{12cm}\"."
-  :type 'string)
 
 (defcustom pdf-annot-tweak-tooltips t
   "Whether this package should tweak some settings regarding tooltips.
@@ -2247,72 +2228,7 @@ property."
     ;; This `trick' makes the face apply in a tooltip.
     (propertize header 'display header)))
 
-(defun pdf-annot-print-annotation-latex-maybe (a)
-  "Maybe print annotation A's content as a LaTeX fragment.
 
-See `pdf-annot-latex-string-predicate'."
-  (when (and (functionp pdf-annot-latex-string-predicate)
-             (funcall pdf-annot-latex-string-predicate
-                      (pdf-annot-get a 'contents)))
-    (pdf-annot-print-annotation-latex a)))
-
-(defun pdf-annot-print-annotation-latex (a)
-  "Print annotation A's content as a LaTeX fragment.
-
-This compiles A's contents as a LaTeX fragment and puts the
-resulting image as a display property on the contents, prefixed
-by a header."
-
-  (let (tempfile)
-    (unwind-protect
-        (with-current-buffer (pdf-annot-get-buffer a)
-          (let* ((page (pdf-annot-get a 'page))
-                 (header (pdf-annot-print-annotation-header a))
-                 (contents (pdf-annot-get a 'contents))
-                 (hash (sxhash (format
-                                "pdf-annot-print-annotation-latex%s%s%s"
-                                page header contents)))
-                 (data (pdf-cache-lookup-image page 0 nil hash))
-                 ;; pdf-tools can only work with png files, so this
-                 ;; binding ensures that pdf-tools can print the
-                 ;; latex-preview regardless of the user
-                 ;; configuration.
-                 (org-preview-latex-default-process 'dvipng)
-                 (org-format-latex-header pdf-annot-latex-header)
-                 (temporary-file-directory
-                  (pdf-util-expand-file-name "pdf-annot-print-annotation-latex")))
-            (unless (file-directory-p temporary-file-directory)
-              (make-directory temporary-file-directory))
-            (unless data
-              (setq tempfile (make-temp-file "pdf-annot" nil ".png"))
-              ;; FIXME: Why is this with-temp-buffer needed (which it is) ?
-              (with-temp-buffer
-                (org-create-formula-image
-                 contents tempfile org-format-latex-options t))
-              (setq data (pdf-util-munch-file tempfile))
-              (if (and (> (length data) 3)
-                       (equal (substring data 1 4)
-                              "PNG"))
-                  (pdf-cache-put-image page 0 data hash)
-                (setq data nil)))
-            (concat
-             header
-             "\n"
-             (if data
-                 (propertize
-                  contents 'display (pdf-view-create-image data))
-               (propertize
-                contents
-                'display
-                (concat
-                 (propertize "Failed to compile latex fragment\n"
-                             'face 'error)
-                 contents))))))
-      (when (and tempfile
-                 (file-exists-p tempfile))
-        (delete-file tempfile)))))
-
-
 ;; * ================================================================== *
 ;; * Editing annotation contents
 ;; * ================================================================== *
