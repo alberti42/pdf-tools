@@ -1807,7 +1807,7 @@ SIZE is a cons (SX . SY), by which edges are scaled."
                 (pointer
                  hand
                  help-echo
-                 ;; The annotation, for `pdf-annot-child-frame-mode'.
+                 ;; The annotation, for `pdf-annot-preview-mode'.
                  ,(propertize (pdf-annot-print-annotation a)
                               'pdf-annot a)))
               hotspots)))
@@ -2519,37 +2519,37 @@ See `pdf-annot-edit' for the interface."
 
 
 ;; * ================================================================== *
-;; * The child frame of an annotation
+;; * The preview of an annotation
 ;; * ================================================================== *
 
-(defcustom pdf-annot-child-frame-max-width 80
-  "The maximum width of the child frame of an annotation.
+(defcustom pdf-annot-preview-max-width 80
+  "The maximum width of the preview of an annotation.
 
 The value has a form of the frame parameter `width': an integer
 counts columns, a float between 0.0 and 1.0 is a fraction of the
 width of the Emacs frame, and (text-pixels . N) is N pixels.
 
-See `pdf-annot-child-frame-mode'."
+See `pdf-annot-preview-mode'."
   :type '(choice (integer :tag "Columns")
                  (float :tag "Fraction of the Emacs frame")
                  (cons :tag "Pixels" (const text-pixels) integer)))
 
-(defcustom pdf-annot-child-frame-max-height 1.0
-  "The maximum height of the child frame of an annotation.
+(defcustom pdf-annot-preview-max-height 1.0
+  "The maximum height of the preview of an annotation.
 
 The value has a form of the frame parameter `height': an integer
 counts lines, a float between 0.0 and 1.0 is a fraction of the
 height of the Emacs frame, and (text-pixels . N) is N pixels.
 Contents taller than that end in an ellipsis.
 
-See `pdf-annot-child-frame-mode'."
+See `pdf-annot-preview-mode'."
   :type '(choice (integer :tag "Lines")
                  (float :tag "Fraction of the Emacs frame")
                  (cons :tag "Pixels" (const text-pixels) integer)))
 
-(defcustom pdf-annot-child-frame-header-function
-  #'pdf-annot-child-frame-header-default
-  "A function that returns the header line of the child frame.
+(defcustom pdf-annot-preview-header-function
+  #'pdf-annot-preview-header-default
+  "A function that returns the header line of the preview.
 
 The function receives the annotation, the alist of its properties,
 and returns a string, or nil for no header line.  Read the
@@ -2564,31 +2564,40 @@ values, and `type' is a symbol; `pdf-annot-print-property' formats
 them as the list of annotations does.  A key can be missing, e.g.
 `label' outside markup annotations.
 
-See `pdf-annot-child-frame-mode'."
+See `pdf-annot-preview-mode'."
   :type 'function)
 
-(defface pdf-annot-child-frame-header
+(defface pdf-annot-preview-header
   '((t :inherit shadow))
-  "Face of the header line of the child frame of an annotation."
+  "Face of the header line of the preview of an annotation."
   :group 'pdf-annot)
 
-(defvar pdf-annot-child-frame--frame nil
+(defcustom pdf-annot-preview-delay 0.7
+  "Seconds the mouse pointer rests on an annotation before its preview opens.
+
+See `pdf-annot-preview-mode'."
+  :type 'number)
+
+(defvar pdf-annot-preview--frame nil
   "The child frame that shows an annotation, or nil.")
 
-(defvar pdf-annot-child-frame--timer nil
-  "The timer that shows the child frame after `tooltip-delay'.")
+(defvar pdf-annot-preview--annotation nil
+  "The annotation the child frame shows, or nil.")
 
-(defvar pdf-annot-child-frame--show-help-function nil
+(defvar pdf-annot-preview--timer nil
+  "The timer that shows the child frame after `pdf-annot-preview-delay'.")
+
+(defvar pdf-annot-preview--show-help-function nil
   "The value of `show-help-function' before the mode was turned on.")
 
-(defconst pdf-annot-child-frame--buffer-name " *pdf-annot-child-frame*"
+(defconst pdf-annot-preview--buffer-name " *pdf-annot-preview*"
   "The name of the buffer the child frame shows.")
 
-(defvar-local pdf-annot-child-frame--header nil
+(defvar-local pdf-annot-preview--header nil
   "The text of the header line of the child frame's buffer, or nil.")
 
-(defun pdf-annot-child-frame-header-default (a)
-  "Return the header line of the child frame for annotation A.
+(defun pdf-annot-preview-header-default (a)
+  "Return the header line of the preview of annotation A.
 
 For a file attachment, the name and size of the file; for any
 other annotation, the subject, author and time of the last
@@ -2604,143 +2613,146 @@ author of an annotation that has none."
                "; ")))
 
 ;;;###autoload
-(define-minor-mode pdf-annot-child-frame-mode
-  "Show the contents of an annotation in a child frame.
+(define-minor-mode pdf-annot-preview-mode
+  "Show a preview of the contents of an annotation.
 
-When the mouse pointer rests on an annotation for `tooltip-delay'
-seconds, a child frame shows the annotation's contents, in the
-major mode `pdf-annot-edit-contents-major-mode', with a header
-line made by `pdf-annot-child-frame-header-function'.  The frame
-is as wide as the longest line, up to
-`pdf-annot-child-frame-max-width', and as tall as the contents,
-up to `pdf-annot-child-frame-max-height'.  It closes when the
-pointer leaves the annotation and when a command runs, e.g. a
+When the mouse pointer rests on an annotation for
+`pdf-annot-preview-delay' seconds, a preview, a child frame, shows
+the annotation's contents, in the major mode
+`pdf-annot-edit-contents-major-mode', with a header line made by
+`pdf-annot-preview-header-function'.  The preview is as wide as the
+longest line, up to `pdf-annot-preview-max-width', and as tall as
+the contents, up to `pdf-annot-preview-max-height'.  It closes when
+the pointer leaves the annotation and when a command runs, e.g. a
 key, a scroll or a click.  A click on the annotation opens the
 contents for editing, as without this mode.
 
-The frame takes the place of the tooltip of the annotation, or of
-its text in the echo area when `tooltip-mode' is off.  A frame on
-a text terminal without child frames shows the text in the echo
-area as before."
+The preview takes the place of the tooltip of the annotation, or of
+its text in the echo area when `tooltip-mode' is off.  On a text
+terminal without child frames, the echo area shows the text as
+before."
   :global t
   :group 'pdf-annot
   (cond
-   (pdf-annot-child-frame-mode
-    (pdf-annot-child-frame--install)
-    (add-hook 'tooltip-mode-hook #'pdf-annot-child-frame--install)
-    (add-hook 'pre-command-hook #'pdf-annot-child-frame-hide))
+   (pdf-annot-preview-mode
+    (pdf-annot-preview--install)
+    (add-hook 'tooltip-mode-hook #'pdf-annot-preview--install)
+    (add-hook 'pre-command-hook #'pdf-annot-preview-hide))
    (t
-    (remove-hook 'tooltip-mode-hook #'pdf-annot-child-frame--install)
-    (remove-hook 'pre-command-hook #'pdf-annot-child-frame-hide)
-    (when (eq show-help-function #'pdf-annot-child-frame--show-help)
-      (setq show-help-function pdf-annot-child-frame--show-help-function))
-    (setq pdf-annot-child-frame--show-help-function nil)
-    (pdf-annot-child-frame-hide)
-    (when (frame-live-p pdf-annot-child-frame--frame)
-      (delete-frame pdf-annot-child-frame--frame))
-    (setq pdf-annot-child-frame--frame nil)
-    (when (get-buffer pdf-annot-child-frame--buffer-name)
-      (kill-buffer pdf-annot-child-frame--buffer-name)))))
+    (remove-hook 'tooltip-mode-hook #'pdf-annot-preview--install)
+    (remove-hook 'pre-command-hook #'pdf-annot-preview-hide)
+    (when (eq show-help-function #'pdf-annot-preview--show-help)
+      (setq show-help-function pdf-annot-preview--show-help-function))
+    (setq pdf-annot-preview--show-help-function nil)
+    (pdf-annot-preview-hide)
+    (when (frame-live-p pdf-annot-preview--frame)
+      (delete-frame pdf-annot-preview--frame))
+    (setq pdf-annot-preview--frame nil)
+    (when (get-buffer pdf-annot-preview--buffer-name)
+      (kill-buffer pdf-annot-preview--buffer-name)))))
 
-(defun pdf-annot-child-frame--install ()
-  "Make `show-help-function' call `pdf-annot-child-frame--show-help'.
+(defun pdf-annot-preview--install ()
+  "Make `show-help-function' call `pdf-annot-preview--show-help'.
 
 Keep the previous value, to which the function passes the help
 that is not of an annotation.  `tooltip-mode' sets
 `show-help-function' when it is turned on or off, so this runs
 again in `tooltip-mode-hook'."
-  (unless (eq show-help-function #'pdf-annot-child-frame--show-help)
-    (setq pdf-annot-child-frame--show-help-function show-help-function
-          show-help-function #'pdf-annot-child-frame--show-help)))
+  (unless (eq show-help-function #'pdf-annot-preview--show-help)
+    (setq pdf-annot-preview--show-help-function show-help-function
+          show-help-function #'pdf-annot-preview--show-help)))
 
-(defun pdf-annot-child-frame--show-help (help)
+(defun pdf-annot-preview--show-help (help)
   "Show HELP, the text of a `help-echo', or nil to clear it.
 
 If HELP is the text of an annotation, as the hotspots of
 `pdf-annot-create-hotspots' carry it, show the annotation in the
-child frame after `tooltip-delay'.  Otherwise close the child
+child frame after `pdf-annot-preview-delay'.  Otherwise close the child
 frame and pass HELP to the previous `show-help-function'."
   (let ((a (and (stringp help)
                 (> (length help) 0)
                 (get-text-property 0 'pdf-annot help)))
         (frame (car (mouse-pixel-position))))
     (cond
-     ((and a (frame-live-p frame) (pdf-annot-child-frame--possible-p frame))
-      (pdf-annot-child-frame--schedule a frame))
+     ((and a (frame-live-p frame) (pdf-annot-preview--possible-p frame))
+      (pdf-annot-preview--schedule a frame))
      (t
-      (pdf-annot-child-frame-hide)
-      (if pdf-annot-child-frame--show-help-function
-          (funcall pdf-annot-child-frame--show-help-function help)
+      (pdf-annot-preview-hide)
+      (if pdf-annot-preview--show-help-function
+          (funcall pdf-annot-preview--show-help-function help)
         (tooltip-show-help-non-mode help))))))
 
-(defun pdf-annot-child-frame--possible-p (frame)
+(defun pdf-annot-preview--possible-p (frame)
   "Return non-nil if FRAME can have a child frame."
   (or (display-graphic-p frame)
       (featurep 'tty-child-frames)))
 
-(defun pdf-annot-child-frame--visible-p ()
+(defun pdf-annot-preview--visible-p ()
   "Return non-nil if the child frame is visible."
-  (and (frame-live-p pdf-annot-child-frame--frame)
-       (frame-visible-p pdf-annot-child-frame--frame)))
+  (and (frame-live-p pdf-annot-preview--frame)
+       (frame-visible-p pdf-annot-preview--frame)))
 
-(defun pdf-annot-child-frame--schedule (a parent)
+(defun pdf-annot-preview--schedule (a parent)
   "Show annotation A in a child frame of PARENT, after a delay.
 
-The delay is `tooltip-short-delay' if the frame shows another
-annotation, and `tooltip-delay' otherwise."
-  (when (timerp pdf-annot-child-frame--timer)
-    (cancel-timer pdf-annot-child-frame--timer))
-  (setq pdf-annot-child-frame--timer
-        (run-with-timer
-         (if (pdf-annot-child-frame--visible-p)
-             tooltip-short-delay
-           tooltip-delay)
-         nil #'pdf-annot-child-frame--show a parent)))
+The delay is `pdf-annot-preview-delay'.  If the frame shows
+another annotation, close it at once: the pointer moved from that
+annotation straight onto A."
+  (when (and (pdf-annot-preview--visible-p)
+             (not (equal (pdf-annot-get-id a)
+                         (pdf-annot-get-id pdf-annot-preview--annotation))))
+    (pdf-annot-preview-hide))
+  (when (timerp pdf-annot-preview--timer)
+    (cancel-timer pdf-annot-preview--timer))
+  (setq pdf-annot-preview--timer
+        (run-with-timer pdf-annot-preview-delay
+                        nil #'pdf-annot-preview--show a parent)))
 
-(defun pdf-annot-child-frame-hide ()
+(defun pdf-annot-preview-hide ()
   "Close the child frame of an annotation, and cancel its timer."
-  (when (timerp pdf-annot-child-frame--timer)
-    (cancel-timer pdf-annot-child-frame--timer)
-    (setq pdf-annot-child-frame--timer nil))
-  (when (pdf-annot-child-frame--visible-p)
-    (make-frame-invisible pdf-annot-child-frame--frame)))
+  (when (timerp pdf-annot-preview--timer)
+    (cancel-timer pdf-annot-preview--timer)
+    (setq pdf-annot-preview--timer nil))
+  (when (pdf-annot-preview--visible-p)
+    (make-frame-invisible pdf-annot-preview--frame)))
 
-(defun pdf-annot-child-frame--show (a parent)
+(defun pdf-annot-preview--show (a parent)
   "Show annotation A in a child frame of PARENT, at the mouse pointer.
 
 Read A again from the table of its buffer: the hotspot holds A as
 it was when the page was drawn.  Do nothing if A was deleted, or
 if the pointer left PARENT."
-  (setq pdf-annot-child-frame--timer nil)
+  (setq pdf-annot-preview--timer nil)
   (let ((a (ignore-errors (pdf-annot--ensure-fresh a)))
         (mouse (mouse-pixel-position)))
     (when (and a
                (frame-live-p parent)
                (eq (car mouse) parent)
                (cadr mouse))
-      (let* ((buffer (pdf-annot-child-frame--buffer a))
-             (frame (pdf-annot-child-frame--frame parent buffer))
+      (let* ((buffer (pdf-annot-preview--buffer a))
+             (frame (pdf-annot-preview--frame parent buffer))
              (window (frame-root-window frame)))
         (unless (eq (window-buffer window) buffer)
           (set-window-dedicated-p window nil)
           (set-window-buffer window buffer)
           (set-window-dedicated-p window t))
-        (pdf-annot-child-frame--fit frame parent)
-        (pdf-annot-child-frame--place frame parent (cadr mouse) (cddr mouse))
+        (pdf-annot-preview--fit frame parent)
+        (pdf-annot-preview--place frame parent (cadr mouse) (cddr mouse))
+        (setq pdf-annot-preview--annotation a)
         (make-frame-visible frame)))))
 
-(defun pdf-annot-child-frame--buffer (a)
+(defun pdf-annot-preview--buffer (a)
   "Return the buffer of the child frame, filled with annotation A."
   (let ((contents (replace-regexp-in-string
                    "[ \t\n]+\\'" "" (or (pdf-annot-get a 'contents) "")))
-        (header (funcall pdf-annot-child-frame-header-function a)))
+        (header (funcall pdf-annot-preview-header-function a)))
     (with-current-buffer (get-buffer-create
-                          pdf-annot-child-frame--buffer-name)
+                          pdf-annot-preview--buffer-name)
       (let ((inhibit-read-only t))
         ;; Only the ellipsis: tree-sitter modes have overlays of
         ;; their own.  Before `erase-buffer', which would leave it
         ;; empty at the start, where `remove-overlays' does not see it.
-        (remove-overlays nil nil 'pdf-annot-child-frame-ellipsis t)
+        (remove-overlays nil nil 'pdf-annot-preview-ellipsis t)
         (erase-buffer)
         (cond
          ((equal contents "")
@@ -2749,7 +2761,7 @@ if the pointer left PARENT."
             (fundamental-mode))
           (when header
             (insert (propertize header 'face
-                                'pdf-annot-child-frame-header)))
+                                'pdf-annot-preview-header)))
           (setq header nil))
          (t
           (insert contents)
@@ -2758,13 +2770,13 @@ if the pointer left PARENT."
               (funcall mode)))
           (font-lock-ensure))))
       (goto-char (point-min))
-      (setq pdf-annot-child-frame--header header
+      (setq pdf-annot-preview--header header
             buffer-read-only t
             mode-line-format nil
             header-line-format
             (and header
                  (propertize (replace-regexp-in-string "%" "%%" header)
-                             'face 'pdf-annot-child-frame-header))
+                             'face 'pdf-annot-preview-header))
             truncate-lines nil
             word-wrap t
             cursor-type nil
@@ -2775,11 +2787,11 @@ if the pointer left PARENT."
                   (default-value 'fringe-indicator-alist)))
       (current-buffer))))
 
-(defun pdf-annot-child-frame--frame (parent buffer)
+(defun pdf-annot-preview--frame (parent buffer)
   "Return the child frame of PARENT, made if needed to show BUFFER.
 
 The frame is invisible until shown."
-  (let ((frame pdf-annot-child-frame--frame))
+  (let ((frame pdf-annot-preview--frame))
     (unless (and (frame-live-p frame)
                  (eq (frame-parent frame) parent))
       (when (frame-live-p frame)
@@ -2789,13 +2801,13 @@ The frame is invisible until shown."
                   (before-make-frame-hook nil))
               ;; The frame's window shows the current buffer.
               (with-current-buffer buffer
-                (make-frame (pdf-annot-child-frame--parameters parent)))))
+                (make-frame (pdf-annot-preview--parameters parent)))))
       (set-window-buffer (frame-root-window frame) buffer)
       (set-window-dedicated-p (frame-root-window frame) t)
-      (setq pdf-annot-child-frame--frame frame))
+      (setq pdf-annot-preview--frame frame))
     frame))
 
-(defun pdf-annot-child-frame--parameters (parent)
+(defun pdf-annot-preview--parameters (parent)
   "Return the frame parameters of the child frame of PARENT.
 
 Each parameter of `default-frame-alist' that would change the
@@ -2831,11 +2843,11 @@ made the frame as large as PARENT."
     (height . 3)
     (font . ,(frame-parameter parent 'font))
     (foreground-color
-     . ,(pdf-annot-child-frame--color :foreground parent))
+     . ,(pdf-annot-preview--color :foreground parent))
     (background-color
-     . ,(pdf-annot-child-frame--color :background parent))))
+     . ,(pdf-annot-preview--color :background parent))))
 
-(defun pdf-annot-child-frame--color (attribute parent)
+(defun pdf-annot-preview--color (attribute parent)
   "Return the color ATTRIBUTE of the face `tooltip' in frame PARENT.
 
 ATTRIBUTE is :foreground or :background.  If `tooltip' does not
@@ -2845,7 +2857,7 @@ give it, return the color of the face `default'."
         (face-attribute 'default attribute parent)
       color)))
 
-(defun pdf-annot-child-frame--pixels (spec frame parent horizontal)
+(defun pdf-annot-preview--pixels (spec frame parent horizontal)
   "Return the size in pixels that SPEC gives.
 
 SPEC has a form of the frame parameter `width' or `height':
@@ -2864,11 +2876,11 @@ columns or lines of FRAME, a fraction of PARENT, or (text-pixels
     (cdr spec))
    (t (error "Invalid size: %S" spec))))
 
-(defun pdf-annot-child-frame--fit (frame parent)
+(defun pdf-annot-preview--fit (frame parent)
   "Make FRAME as large as its buffer, within the maximum size.
 
-The maximum size is `pdf-annot-child-frame-max-width' and
-`pdf-annot-child-frame-max-height'; a fraction is one of PARENT,
+The maximum size is `pdf-annot-preview-max-width' and
+`pdf-annot-preview-max-height'; a fraction is one of PARENT,
 the frame it may not exceed either.  Contents taller than that end
 in an ellipsis."
   (let* ((window (frame-root-window frame))
@@ -2877,13 +2889,13 @@ in an ellipsis."
          (extra-height (- (frame-native-height frame)
                           (frame-text-height frame)))
          (max-width
-          (- (min (pdf-annot-child-frame--pixels
-                   pdf-annot-child-frame-max-width frame parent t)
+          (- (min (pdf-annot-preview--pixels
+                   pdf-annot-preview-max-width frame parent t)
                   (frame-native-width parent))
              extra-width))
          (max-height
-          (- (min (pdf-annot-child-frame--pixels
-                   pdf-annot-child-frame-max-height frame parent nil)
+          (- (min (pdf-annot-preview--pixels
+                   pdf-annot-preview-max-height frame parent nil)
                   (frame-native-height parent))
              extra-height))
          (line-height (frame-char-height frame))
@@ -2901,10 +2913,10 @@ in an ellipsis."
                   window nil nil (- max-width body-extra)
                   (* 2 max-height)))
            (header-width
-            (let ((text (buffer-local-value 'pdf-annot-child-frame--header
+            (let ((text (buffer-local-value 'pdf-annot-preview--header
                                             (window-buffer window))))
               (if text
-                  (+ (pdf-annot-child-frame--string-width text frame)
+                  (+ (pdf-annot-preview--string-width text frame)
                      body-extra)
                 0)))
            (width (min max-width
@@ -2914,17 +2926,17 @@ in an ellipsis."
         ;; Whole lines only, so that the ellipsis is not cut.
         (let ((lines (max 1 (/ (- max-height header) line-height))))
           (setq height (+ header (* line-height lines)))
-          (pdf-annot-child-frame--ellipsis window lines)))
+          (pdf-annot-preview--ellipsis window lines)))
       (set-frame-size frame (max width line-height)
                       (max height line-height) t))))
 
-(defun pdf-annot-child-frame--string-width (string frame)
+(defun pdf-annot-preview--string-width (string frame)
   "Return the width of STRING in pixels, as FRAME shows it."
   (if (fboundp 'string-pixel-width)
       (string-pixel-width string)
     (* (string-width string) (frame-char-width frame))))
 
-(defun pdf-annot-child-frame--ellipsis (window lines)
+(defun pdf-annot-preview--ellipsis (window lines)
   "Show the first LINES screen lines of WINDOW, then an ellipsis.
 
 The last of the LINES shows the ellipsis instead of its text.
@@ -2936,11 +2948,11 @@ redisplay of WINDOW."
       (vertical-motion (1- lines) window)
       (when (< (point) (point-max))
         (let ((ov (make-overlay (point) (point-max))))
-          (overlay-put ov 'pdf-annot-child-frame-ellipsis t)
+          (overlay-put ov 'pdf-annot-preview-ellipsis t)
           (overlay-put ov 'display "…")
-          (overlay-put ov 'face 'pdf-annot-child-frame-header))))))
+          (overlay-put ov 'face 'pdf-annot-preview-header))))))
 
-(defun pdf-annot-child-frame--place (frame parent x y)
+(defun pdf-annot-preview--place (frame parent x y)
   "Put FRAME below and right of the pointer at X, Y of PARENT.
 
 Where it does not fit, put it on the other side of the pointer,

@@ -379,7 +379,7 @@ Contents that start with a dollar sign do not change the mode."
 
 ;;; The child frame of an annotation
 
-(ert-deftest pdf-annot-child-frame-header-default-joins-three-properties ()
+(ert-deftest pdf-annot-preview-header-default-joins-three-properties ()
   "The default header is the subject, author and time of the last change.
 
 An empty one is left out."
@@ -387,13 +387,13 @@ An empty one is left out."
              (modified . ,(encode-time 0 40 12 21 12 2026)))))
     (should (equal (format "Note; Andrea; %s"
                            (current-time-string (alist-get 'modified a)))
-                   (pdf-annot-child-frame-header-default a)))
+                   (pdf-annot-preview-header-default a)))
     (setf (alist-get 'label a) nil)
     (should (equal (format "Note; %s"
                            (current-time-string (alist-get 'modified a)))
-                   (pdf-annot-child-frame-header-default a)))))
+                   (pdf-annot-preview-header-default a)))))
 
-(ert-deftest pdf-annot-child-frame-hotspot-carries-the-annotation ()
+(ert-deftest pdf-annot-preview-hotspot-carries-the-annotation ()
   "The help text of a hotspot carries its annotation."
   (pdf-annot-test-with-pdf
     (let* ((a (pdf-annot-test-add 1 0.1))
@@ -403,33 +403,59 @@ An empty one is left out."
       (should (equal (pdf-annot-get-id a)
                      (pdf-annot-get-id (get-text-property 0 'pdf-annot help)))))))
 
-(ert-deftest pdf-annot-child-frame-buffer-holds-the-contents ()
+(ert-deftest pdf-annot-preview-buffer-holds-the-contents ()
   "The buffer holds the contents in the major mode of the edit buffer.
 
 The header goes in the header line, not in the text.  Contents
 without text show the header as the text, and no header line."
   (unwind-protect
       (let ((pdf-annot-edit-contents-major-mode 'text-mode)
-            (pdf-annot-child-frame-header-function (lambda (_a) "100% header")))
-        (with-current-buffer (pdf-annot-child-frame--buffer
+            (pdf-annot-preview-header-function (lambda (_a) "100% header")))
+        (with-current-buffer (pdf-annot-preview--buffer
                               '((contents . "* a heading\n\n")))
           (should (equal "* a heading" (buffer-string)))
           (should (eq major-mode 'text-mode))
           (should buffer-read-only)
           (should (equal "100%% header" (substring-no-properties
                                           header-line-format))))
-        (with-current-buffer (pdf-annot-child-frame--buffer
+        (with-current-buffer (pdf-annot-preview--buffer
                               '((contents . "")))
           (should (equal "100% header" (buffer-string)))
           (should-not header-line-format)))
-    (kill-buffer pdf-annot-child-frame--buffer-name)))
+    (kill-buffer pdf-annot-preview--buffer-name)))
 
-(ert-deftest pdf-annot-child-frame-parameters-override-the-defaults ()
+(ert-deftest pdf-annot-preview-waits-its-own-delay ()
+  "The preview opens after `pdf-annot-preview-delay'.
+
+`tooltip-delay' plays no part.  A preview of another annotation
+closes at once; a preview of the same annotation stays open."
+  (let ((pdf-annot-preview-delay 2.5)
+        (tooltip-delay 9)
+        (tooltip-short-delay 9)
+        (pdf-annot-preview--timer nil)
+        (pdf-annot-preview--annotation '((id . annot-1-0)))
+        delays hidden visible)
+    (cl-letf (((symbol-function 'run-with-timer)
+               (lambda (secs &rest _) (push secs delays) nil))
+              ((symbol-function 'pdf-annot-preview--visible-p)
+               (lambda () visible))
+              ((symbol-function 'pdf-annot-preview-hide)
+               (lambda () (setq hidden t))))
+      (pdf-annot-preview--schedule '((id . annot-1-1)) (selected-frame))
+      (should-not hidden)
+      (setq visible t)
+      (pdf-annot-preview--schedule '((id . annot-1-0)) (selected-frame))
+      (should-not hidden)
+      (pdf-annot-preview--schedule '((id . annot-1-1)) (selected-frame))
+      (should hidden))
+    (should (equal '(2.5 2.5 2.5) delays))))
+
+(ert-deftest pdf-annot-preview-parameters-override-the-defaults ()
   "The child frame sets the parameters of `default-frame-alist' that size it.
 
 With (fullscreen . fullboth) in `default-frame-alist', the child
 frame was as large as its parent."
-  (let ((parameters (pdf-annot-child-frame--parameters (selected-frame))))
+  (let ((parameters (pdf-annot-preview--parameters (selected-frame))))
     (should (eq (selected-frame) (alist-get 'parent-frame parameters)))
     (dolist (default '((fullscreen . fullboth)
                        (right-divider-width . 6)
@@ -437,20 +463,20 @@ frame was as large as its parent."
       (should (assq (car default) parameters))
       (should-not (equal default (assq (car default) parameters))))))
 
-(ert-deftest pdf-annot-child-frame-pixels-reads-frame-sizes ()
+(ert-deftest pdf-annot-preview-pixels-reads-frame-sizes ()
   "Sizes are columns or lines, a fraction of the parent, or pixels."
   (cl-letf (((symbol-function 'frame-char-width) (lambda (&rest _) 7))
             ((symbol-function 'frame-char-height) (lambda (&rest _) 15))
             ((symbol-function 'frame-native-width) (lambda (&rest _) 1000))
             ((symbol-function 'frame-native-height) (lambda (&rest _) 800)))
-    (should (= 560 (pdf-annot-child-frame--pixels 80 nil nil t)))
-    (should (= 150 (pdf-annot-child-frame--pixels 10 nil nil nil)))
-    (should (= 400 (pdf-annot-child-frame--pixels 0.4 nil nil t)))
-    (should (= 800 (pdf-annot-child-frame--pixels 1.0 nil nil nil)))
-    (should (= 600 (pdf-annot-child-frame--pixels '(text-pixels . 600)
+    (should (= 560 (pdf-annot-preview--pixels 80 nil nil t)))
+    (should (= 150 (pdf-annot-preview--pixels 10 nil nil nil)))
+    (should (= 400 (pdf-annot-preview--pixels 0.4 nil nil t)))
+    (should (= 800 (pdf-annot-preview--pixels 1.0 nil nil nil)))
+    (should (= 600 (pdf-annot-preview--pixels '(text-pixels . 600)
                                                   nil nil t)))))
 
-(ert-deftest pdf-annot-child-frame-show-help-takes-annotations-only ()
+(ert-deftest pdf-annot-preview-show-help-takes-annotations-only ()
   "The help of an annotation schedules the frame; other help goes on.
 
 Turning the mode off puts the previous `show-help-function' back."
@@ -458,15 +484,15 @@ Turning the mode off puts the previous `show-help-function' back."
         (passed 'none)
         scheduled)
     (unwind-protect
-        (cl-letf (((symbol-function 'pdf-annot-child-frame--schedule)
+        (cl-letf (((symbol-function 'pdf-annot-preview--schedule)
                    (lambda (a _frame) (setq scheduled a)))
-                  ((symbol-function 'pdf-annot-child-frame--possible-p)
+                  ((symbol-function 'pdf-annot-preview--possible-p)
                    (lambda (_frame) t))
                   ((symbol-function 'mouse-pixel-position)
                    (lambda () (cons (selected-frame) (cons 10 10)))))
           (setq show-help-function (lambda (help) (setq passed help)))
-          (pdf-annot-child-frame-mode 1)
-          (should (eq show-help-function #'pdf-annot-child-frame--show-help))
+          (pdf-annot-preview-mode 1)
+          (should (eq show-help-function #'pdf-annot-preview--show-help))
           (funcall show-help-function
                    (propertize "Note\ntext" 'pdf-annot '((id . a1))))
           (should (equal '((id . a1)) scheduled))
@@ -475,8 +501,8 @@ Turning the mode off puts the previous `show-help-function' back."
           (should (equal "a button" passed))
           (funcall show-help-function nil)
           (should-not passed))
-      (pdf-annot-child-frame-mode -1))
-    (should-not (eq show-help-function #'pdf-annot-child-frame--show-help))
+      (pdf-annot-preview-mode -1))
+    (should-not (eq show-help-function #'pdf-annot-preview--show-help))
     (funcall show-help-function "again")
     (should (equal "again" passed))))
 
