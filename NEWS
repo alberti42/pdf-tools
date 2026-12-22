@@ -3,8 +3,9 @@
 ** The header of a preview no longer shows the subject
 - ~pdf-annot-preview-header-default~ shows the author and time of the last change of an annotation.  It showed the subject first, which is "No subject" for most annotations, and for those made in Acrobat the name of the tool, e.g. "Hervorheben", which repeats the type.  The docstring of ~pdf-annot-preview-header-function~ shows how to add the subject back.
 
-** A preview no longer covers the mouse pointer
-- A preview opens below the pointer, or above it when the contents fit only there.  A preview that fits neither below nor above opens beside the pointer, on the side with more room, as tall as the Emacs frame allows; with fewer than 20 columns on both sides, it opens below or above, on the side with more room, cut to it with an ellipsis.  Below or above, a preview too wide for the right of the pointer moves left.  It keeps half a line from the edges of the Emacs frame.  A preview that fit neither below nor above the pointer was put at the top of the frame, over the pointer: the pointer then left the annotation, the preview closed and opened again.
+** A preview opens outside its annotation
+- A preview opens below the annotation, half a line from it, or above it when the contents fit only there.  A preview that fits neither below nor above opens beside the annotation, on the side with more room, as tall as the Emacs frame allows.  The pointer can move over the annotation without reaching the preview.  A highlight over several lines counts as the box around all of them.  When no side of the annotation has room, e.g. for a large square, the same is tried around the pointer; with fewer than 20 columns on both sides of the pointer, the preview opens below or above it, on the side with more room, cut to it with an ellipsis.  Below or above, a preview too wide for the right of the pointer moves left.  It keeps half a line from the edges of the Emacs frame.
+- A preview that fit neither below nor above the pointer was put at the top of the frame, over the pointer: the pointer then left the annotation, the preview closed and opened again.
 
 * Version 2.3.0
 ** The major mode of the edit buffer of an annotation is an option

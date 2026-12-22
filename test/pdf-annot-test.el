@@ -546,55 +546,54 @@ frame was as large as its parent."
     (should (= 600 (pdf-annot-preview--pixels '(text-pixels . 600)
                                                   nil nil t)))))
 
-(ert-deftest pdf-annot-preview-rooms-leave-the-pointer-and-the-gap ()
-  "The room on each side of the pointer excludes a column or a line,
-and the gap."
-  ;; A frame of 1000 x 800 pixels, columns of 8, lines of 16, a gap
-  ;; of 8.
-  (let ((rooms (pdf-annot-preview--rooms 1000 800 300 700 8 16 8)))
-    (should (= 76 (alist-get 'below rooms)))
-    (should (= 676 (alist-get 'above rooms)))
-    (should (= 684 (alist-get 'right rooms)))
-    (should (= 284 (alist-get 'left rooms)))))
+(ert-deftest pdf-annot-preview-rooms-are-outside-the-box ()
+  "The room on each side of a box excludes the box and the gap."
+  ;; A frame of 1000 x 800 pixels, a gap of 8.
+  (let ((rooms (pdf-annot-preview--rooms 1000 800 '(300 400 500 600) 8)))
+    (should (= 192 (alist-get 'below rooms)))
+    (should (= 392 (alist-get 'above rooms)))
+    (should (= 492 (alist-get 'right rooms)))
+    (should (= 292 (alist-get 'left rooms)))))
 
-(ert-deftest pdf-annot-preview-position-keeps-off-the-pointer-and-edges ()
-  "The preview is on one side of the pointer, moved to fit the frame.
+(ert-deftest pdf-annot-preview-side-prefers-below-then-above-then-beside ()
+  "Below if the preview fits, then above, then the wider side."
+  (let ((rooms '((below . 200) (above . 300) (right . 100) (left . 400))))
+    (should (eq 'below (pdf-annot-preview--side rooms 150 160)))
+    (should (eq 'above (pdf-annot-preview--side rooms 250 160)))
+    (should (eq 'left (pdf-annot-preview--side rooms 350 160)))
+    ;; No side wide enough.
+    (should-not (pdf-annot-preview--side rooms 350 500))))
 
-It keeps a gap from the edges of the frame, and does not cover the
-pointer."
-  ;; A frame of 1000 x 800 pixels, columns of 8, lines of 16, a gap
-  ;; of 8.
-  (cl-flet ((pos (width height x y side)
-              (pdf-annot-preview--position width height 1000 800
-                                           x y 8 16 8 side))
-            (covers (position width height x y)
-              (and (<= (car position) x (+ (car position) width))
-                   (<= (cdr position) y (+ (cdr position) height)))))
-    ;; Below and right of the pointer.
-    (should (equal '(108 . 116) (pos 300 200 100 100 'below)))
-    ;; Near the right edge: moved left, not to the other side.
-    (should (equal '(692 . 116) (pos 300 200 900 100 'below)))
-    ;; Wider than the frame allows: at the gap.
-    (should (equal '(8 . 116) (pos 1200 200 900 100 'below)))
-    ;; Above the pointer.
-    (should (equal '(108 . 484) (pos 300 200 100 700 'above)))
-    ;; As tall as the room above: from the gap down to a line above
-    ;; the pointer.
-    (let* ((above (alist-get 'above (pdf-annot-preview--rooms
-                                     1000 800 100 700 8 16 8)))
-           (top (cdr (pos 300 above 100 700 'above))))
-      (should (= 8 top))
-      (should (= (- 700 16) (+ top above))))
-    ;; Right of the pointer, as tall as the frame allows: from the gap
-    ;; down to the gap, a column right of the pointer.
-    (let ((position (pos 400 784 300 400 'right)))
-      (should (equal '(308 . 8) position))
-      (should-not (covers position 400 784 300 400)))
-    ;; Left of the pointer, shorter: its top at the pointer, moved up
-    ;; to fit.
-    (let ((position (pos 400 300 700 600 'left)))
-      (should (equal '(292 . 492) position))
-      (should-not (covers position 400 300 700 600)))))
+(ert-deftest pdf-annot-preview-position-keeps-out-of-the-box ()
+  "The preview is on one side of a box, moved to fit the frame.
+
+It keeps a gap from the edges of the frame, and does not overlap
+the box."
+  ;; A frame of 1000 x 800 pixels, columns of 8, a gap of 8, and a
+  ;; box from 300, 400 to 500, 600 around the pointer at 350, 450.
+  (let ((box '(300 400 500 600)))
+    (cl-flet ((pos (width height side)
+                (pdf-annot-preview--position width height 1000 800
+                                             350 450 8 box 8 side))
+              (overlaps (position width height)
+                (and (< (car position) (nth 2 box))
+                     (< (nth 0 box) (+ (car position) width))
+                     (< (cdr position) (nth 3 box))
+                     (< (nth 1 box) (+ (cdr position) height)))))
+      ;; Below the box, a column right of the pointer.
+      (should (equal '(358 . 600) (pos 300 150 'below)))
+      ;; Too wide for the right of the pointer: moved left.
+      (should (equal '(292 . 600) (pos 700 150 'below)))
+      ;; Above the box.
+      (should (equal '(358 . 100) (pos 300 300 'above)))
+      ;; Right of the box, its top at the pointer.
+      (should (equal '(500 . 450) (pos 300 300 'right)))
+      ;; Left of the box, as tall as the frame allows: moved up.
+      (should (equal '(20 . 8) (pos 280 784 'left)))
+      (dolist (case '((300 150 below) (300 300 above)
+                      (300 300 right) (280 784 left)))
+        (should-not (overlaps (apply #'pos case)
+                              (nth 0 case) (nth 1 case)))))))
 
 (ert-deftest pdf-annot-preview-show-help-takes-annotations-only ()
   "The help of an annotation schedules the frame; other help goes on.

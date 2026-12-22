@@ -2654,9 +2654,10 @@ the annotation's contents, in the major mode
 `pdf-annot-preview-header-function'.  The preview is as wide as the
 longest line, up to `pdf-annot-preview-max-width', and as tall as
 the contents, up to `pdf-annot-preview-max-height'.  It opens below
-the pointer, or above it when the contents fit only there, or else
-beside it, and never covers the pointer; it keeps half a line from
-the edges of the Emacs frame.  It closes when
+the annotation, or above it when the contents fit only there, or
+else beside it, half a line from it: the pointer can move over the
+annotation without reaching the preview.  It keeps half a line
+from the edges of the Emacs frame.  It closes when
 the pointer leaves the annotation and when a command runs, e.g. a
 key, a scroll or a click.  A click on the annotation opens the
 contents for editing, as without this mode.
@@ -2774,7 +2775,9 @@ if the pointer left PARENT."
         (pdf-annot-preview--set-border frame)
         (pdf-annot-preview--set-padding frame)
         (pdf-annot-preview--fit-and-place
-         frame parent (cadr mouse) (cddr mouse))
+         frame parent (cadr mouse) (cddr mouse)
+         (pdf-annot-preview--annotation-box
+          a parent (cadr mouse) (cddr mouse)))
         (setq pdf-annot-preview--annotation a)
         (make-frame-visible frame)))))
 
@@ -2975,66 +2978,116 @@ Half a line of PARENT."
   (/ (frame-char-height parent) 2))
 
 (defconst pdf-annot-preview--min-side-columns 20
-  "The fewest columns of a preview beside the pointer.
+  "The fewest columns of a preview beside the annotation or pointer.")
 
-With less room on both sides of the pointer, the preview goes
-above or below it, cut to the room there.")
+(defun pdf-annot-preview--annotation-box (a parent x y)
+  "Return the box around annotation A, in pixels of PARENT.
 
-(defun pdf-annot-preview--rooms (parent-width parent-height x y dx dy gap)
-  "Return the room for the preview on each side of the pointer.
+The pointer is at X, Y of PARENT, over A's image.  The box holds
+every rectangle of A, e.g. each line of a highlight, and is clipped
+to the window.  The value is (LEFT TOP RIGHT BOTTOM), or nil if the
+pointer is not over the image of a PDF page."
+  (let* ((posn (posn-at-x-y x y parent))
+         (window (posn-window posn))
+         (object (posn-object-x-y posn)))
+    (when (and (windowp window)
+               object
+               (eq (car-safe (posn-image posn)) 'image)
+               (with-current-buffer (window-buffer window)
+                 (derived-mode-p 'pdf-view-mode)))
+      (let* ((edges (with-current-buffer (window-buffer window)
+                      (pdf-util-scale (pdf-annot-get-display-edges a)
+                                      (pdf-view-image-size nil window)
+                                      'round)))
+             ;; From pixels of the image to pixels of PARENT.
+             (dx (- x (car object)))
+             (dy (- y (cdr object)))
+             (inside (window-inside-pixel-edges window)))
+        (list (max (nth 0 inside) (+ dx (apply #'min (mapcar #'car edges))))
+              (max (nth 1 inside) (+ dy (apply #'min (mapcar #'cadr edges))))
+              (min (nth 2 inside) (+ dx (apply #'max (mapcar #'caddr edges))))
+              (min (nth 3 inside)
+                   (+ dy (apply #'max (mapcar #'cadddr edges)))))))))
 
-The pointer is at X, Y of a frame of PARENT-WIDTH and PARENT-HEIGHT
-pixels.  The preview keeps DX pixels from the pointer on its left
-or right, DY pixels above or below it, and GAP pixels from the
+(defun pdf-annot-preview--rooms (parent-width parent-height box gap)
+  "Return the room for the preview on each side of BOX.
+
+BOX is (LEFT TOP RIGHT BOTTOM), in pixels of a frame of PARENT-WIDTH
+and PARENT-HEIGHT pixels.  The preview keeps GAP pixels from the
 frame's edges.  The value is an alist of `below', `above', `right'
 and `left' to pixels."
-  `((below . ,(- parent-height gap y dy))
-    (above . ,(- y dy gap))
-    (right . ,(- parent-width gap x dx))
-    (left . ,(- x dx gap))))
+  (pcase-let ((`(,left ,top ,right ,bottom) box))
+    `((below . ,(- parent-height gap bottom))
+      (above . ,(- top gap))
+      (right . ,(- parent-width gap right))
+      (left . ,(- left gap)))))
 
-(defun pdf-annot-preview--fit-and-place (frame parent x y)
-  "Size FRAME and put it next to the pointer at X, Y of PARENT.
+(defun pdf-annot-preview--side (rooms height min-width)
+  "Return the side of ROOMS for a preview HEIGHT pixels tall, or nil.
 
-Below the pointer if the whole contents fit there, else above it
-if they fit there.  Else beside the pointer, on the side with more
-room, as tall as PARENT allows, if that side has room for
-`pdf-annot-preview--min-side-columns'.  Else above or below, on the
-side with more room, cut to it."
+`below' if the preview fits there, else `above' if it fits there.
+Else `right' or `left', the side with more room, if it is at least
+MIN-WIDTH pixels wide.  ROOMS is as `pdf-annot-preview--rooms'
+returns."
+  (let ((room (lambda (side) (alist-get side rooms))))
+    (cond
+     ((<= height (funcall room 'below)) 'below)
+     ((<= height (funcall room 'above)) 'above)
+     (t
+      (let ((beside (if (>= (funcall room 'right) (funcall room 'left))
+                        'right
+                      'left)))
+        (and (>= (funcall room beside) min-width)
+             beside))))))
+
+(defun pdf-annot-preview--fit-and-place (frame parent x y box)
+  "Size FRAME and put it outside BOX, near the pointer at X, Y of PARENT.
+
+BOX is the box around the annotation, as
+`pdf-annot-preview--annotation-box' returns, or nil.  The preview
+keeps half a line from it, so that the pointer can move over the
+annotation without reaching the preview.  It goes below the box if
+the whole contents fit there, else above it if they fit there,
+else beside it, on the side with more room, as tall as PARENT
+allows, if that side has room for
+`pdf-annot-preview--min-side-columns'.  If none of these has room,
+the same is tried around the pointer, a column and a line from it.
+Else the preview goes above or below the pointer, on the side with
+more room, cut to it."
   (let* ((gap (pdf-annot-preview--gap parent))
          (parent-width (frame-native-width parent))
          (parent-height (frame-native-height parent))
-         (rooms (pdf-annot-preview--rooms
-                 parent-width parent-height x y
-                 (frame-char-width parent) (frame-char-height parent) gap))
-         (room (lambda (side) (alist-get side rooms)))
-         (side
-          (progn
-            (pdf-annot-preview--fit frame parent parent-width parent-height)
-            (let ((height (frame-pixel-height frame)))
-              (cond
-               ((<= height (funcall room 'below)) 'below)
-               ((<= height (funcall room 'above)) 'above)
-               (t
-                (let ((beside (if (>= (funcall room 'right)
-                                      (funcall room 'left))
-                                  'right
-                                'left))
-                      (vertical (if (>= (funcall room 'below)
-                                        (funcall room 'above))
-                                    'below
-                                  'above)))
-                  (if (>= (funcall room beside)
-                          (* pdf-annot-preview--min-side-columns
-                             (frame-char-width frame)))
-                      (progn
-                        (pdf-annot-preview--fit
-                         frame parent (funcall room beside) parent-height)
-                        beside)
-                    (pdf-annot-preview--fit
-                     frame parent parent-width (funcall room vertical))
-                    vertical))))))))
-    (pdf-annot-preview--place frame parent x y side)))
+         (dx (frame-char-width parent))
+         (dy (frame-char-height parent))
+         (pointer (list (- x dx) (- y dy) (+ x dx) (+ y dy)))
+         (boxes (append (and box
+                             (list (list (- (nth 0 box) gap)
+                                         (- (nth 1 box) gap)
+                                         (+ (nth 2 box) gap)
+                                         (+ (nth 3 box) gap))))
+                        (list pointer)))
+         (min-width (* pdf-annot-preview--min-side-columns
+                       (frame-char-width frame)))
+         placed rooms side)
+    (pdf-annot-preview--fit frame parent parent-width parent-height)
+    (let ((height (frame-pixel-height frame)))
+      (while (and boxes (not side))
+        (setq placed (pop boxes)
+              rooms (pdf-annot-preview--rooms
+                     parent-width parent-height placed gap)
+              side (pdf-annot-preview--side rooms height min-width))))
+    (cond
+     ((memq side '(right left))
+      (pdf-annot-preview--fit
+       frame parent (alist-get side rooms) parent-height))
+     ((null side)
+      ;; PLACED is the box around the pointer.
+      (setq side (if (>= (alist-get 'below rooms) (alist-get 'above rooms))
+                     'below
+                   'above))
+      (pdf-annot-preview--fit
+       frame parent parent-width (alist-get side rooms))))
+    (pdf-annot-preview--place frame parent x y placed side)))
 
 (defun pdf-annot-preview--fit (frame parent width-room height-room)
   "Make FRAME as large as its buffer, within the maximum size.
@@ -3122,37 +3175,37 @@ redisplay of WINDOW."
           (overlay-put ov 'display "…")
           (overlay-put ov 'face 'pdf-annot-preview-header))))))
 
-(defun pdf-annot-preview--place (frame parent x y side)
-  "Put FRAME next to the pointer at X, Y of PARENT.
+(defun pdf-annot-preview--place (frame parent x y box side)
+  "Put FRAME on SIDE of BOX, near the pointer at X, Y of PARENT.
 
-SIDE is `below', `above', `right' or `left' of the pointer; see
-`pdf-annot-preview--position'."
+See `pdf-annot-preview--position'."
   (let ((position (pdf-annot-preview--position
                    (frame-pixel-width frame) (frame-pixel-height frame)
                    (frame-native-width parent) (frame-native-height parent)
-                   x y (frame-char-width parent) (frame-char-height parent)
+                   x y (frame-char-width parent) box
                    (pdf-annot-preview--gap parent) side)))
     (set-frame-position frame (car position) (cdr position))))
 
 (defun pdf-annot-preview--position (width height parent-width parent-height
-                                          x y dx dy gap side)
+                                          x y dx box gap side)
   "Return (LEFT . TOP) of a preview of WIDTH and HEIGHT pixels.
 
 The pointer is at X, Y of a frame of PARENT-WIDTH and PARENT-HEIGHT
-pixels.  SIDE is where the preview is: `below' or `above' the
-pointer, DY pixels from it, or `right' or `left' of it, DX pixels
-from it.  Below or above, the preview starts DX pixels right of the
-pointer, and where it does not fit it moves left.  Right or left,
-its top is at the pointer, and where it does not fit it moves up.
-It keeps GAP pixels from the frame's edges."
-  (let ((left (pcase side
-                ((or 'below 'above) (+ x dx))
-                ('right (+ x dx))
-                ('left (- x dx width))))
-        (top (pcase side
-               ('below (+ y dy))
-               ('above (- y dy height))
-               (_ y))))
+pixels.  SIDE is where the preview is: `below', `above', `right' or
+`left' of BOX, (LEFT TOP RIGHT BOTTOM) in pixels.  Below or above
+BOX, the preview starts DX pixels right of the pointer, and where it
+does not fit it moves left.  Right or left of BOX, its top is at
+the pointer, and where it does not fit it moves up.  It keeps GAP
+pixels from the frame's edges."
+  (pcase-let* ((`(,box-left ,box-top ,box-right ,box-bottom) box)
+               (left (pcase side
+                       ((or 'below 'above) (+ x dx))
+                       ('right box-right)
+                       ('left (- box-left width))))
+               (top (pcase side
+                      ('below box-bottom)
+                      ('above (- box-top height))
+                      (_ y))))
     (cons (max gap (min left (- parent-width gap width)))
           (max gap (min top (- parent-height gap height))))))
 
