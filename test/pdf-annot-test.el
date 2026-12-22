@@ -547,41 +547,54 @@ frame was as large as its parent."
                                                   nil nil t)))))
 
 (ert-deftest pdf-annot-preview-rooms-leave-the-pointer-and-the-gap ()
-  "The room below and above the pointer excludes a line and the gap."
-  ;; A frame 800 pixels tall, lines of 16, a gap of 8.
-  (should (equal '(76 . 676) (pdf-annot-preview--rooms 800 700 16 8)))
-  (should (equal '(676 . 76) (pdf-annot-preview--rooms 800 100 16 8))))
+  "The room on each side of the pointer excludes a column or a line,
+and the gap."
+  ;; A frame of 1000 x 800 pixels, columns of 8, lines of 16, a gap
+  ;; of 8.
+  (let ((rooms (pdf-annot-preview--rooms 1000 800 300 700 8 16 8)))
+    (should (= 76 (alist-get 'below rooms)))
+    (should (= 676 (alist-get 'above rooms)))
+    (should (= 684 (alist-get 'right rooms)))
+    (should (= 284 (alist-get 'left rooms)))))
 
 (ert-deftest pdf-annot-preview-position-keeps-off-the-pointer-and-edges ()
-  "The preview is below or above the pointer, shifted left to fit.
+  "The preview is on one side of the pointer, moved to fit the frame.
 
 It keeps a gap from the edges of the frame, and does not cover the
 pointer."
   ;; A frame of 1000 x 800 pixels, columns of 8, lines of 16, a gap
   ;; of 8.
-  (cl-flet ((pos (width height x y above)
+  (cl-flet ((pos (width height x y side)
               (pdf-annot-preview--position width height 1000 800
-                                           x y 8 16 8 above)))
+                                           x y 8 16 8 side))
+            (covers (position width height x y)
+              (and (<= (car position) x (+ (car position) width))
+                   (<= (cdr position) y (+ (cdr position) height)))))
     ;; Below and right of the pointer.
-    (should (equal '(108 . 116) (pos 300 200 100 100 nil)))
+    (should (equal '(108 . 116) (pos 300 200 100 100 'below)))
     ;; Near the right edge: moved left, not to the other side.
-    (should (equal '(692 . 116) (pos 300 200 900 100 nil)))
+    (should (equal '(692 . 116) (pos 300 200 900 100 'below)))
     ;; Wider than the frame allows: at the gap.
-    (should (equal '(8 . 116) (pos 1200 200 900 100 nil)))
+    (should (equal '(8 . 116) (pos 1200 200 900 100 'below)))
     ;; Above the pointer.
-    (should (equal '(108 . 484) (pos 300 200 100 700 t)))
+    (should (equal '(108 . 484) (pos 300 200 100 700 'above)))
     ;; As tall as the room above: from the gap down to a line above
     ;; the pointer.
-    (let* ((above (cdr (pdf-annot-preview--rooms 800 700 16 8)))
-           (top (cdr (pos 300 above 100 700 t))))
+    (let* ((above (alist-get 'above (pdf-annot-preview--rooms
+                                     1000 800 100 700 8 16 8)))
+           (top (cdr (pos 300 above 100 700 'above))))
       (should (= 8 top))
       (should (= (- 700 16) (+ top above))))
-    ;; As tall as the room below: from a line below the pointer down
-    ;; to the gap.
-    (let* ((below (car (pdf-annot-preview--rooms 800 100 16 8)))
-           (top (cdr (pos 300 below 100 100 nil))))
-      (should (= 116 top))
-      (should (= (- 800 8) (+ top below))))))
+    ;; Right of the pointer, as tall as the frame allows: from the gap
+    ;; down to the gap, a column right of the pointer.
+    (let ((position (pos 400 784 300 400 'right)))
+      (should (equal '(308 . 8) position))
+      (should-not (covers position 400 784 300 400)))
+    ;; Left of the pointer, shorter: its top at the pointer, moved up
+    ;; to fit.
+    (let ((position (pos 400 300 700 600 'left)))
+      (should (equal '(292 . 492) position))
+      (should-not (covers position 400 300 700 600)))))
 
 (ert-deftest pdf-annot-preview-show-help-takes-annotations-only ()
   "The help of an annotation schedules the frame; other help goes on.
