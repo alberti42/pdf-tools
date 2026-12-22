@@ -2553,11 +2553,12 @@ See `pdf-annot-preview-mode'."
 
 The function receives the annotation, the alist of its properties,
 and returns a string, or nil for no header line.  Read the
-properties with `alist-get' or `let-alist', e.g.
+properties with `alist-get' or `let-alist', e.g. the subject and
+author:
 
   (lambda (a)
     (let-alist a
-      (format \"p. %d, %s\" .page (or .label \"\"))))
+      (mapconcat #\='identity (delq nil (list .subject .label)) \"; \")))
 
 The values are raw: `modified' and `created' are Emacs time
 values, and `type' is a symbol; `pdf-annot-print-property' formats
@@ -2629,16 +2630,16 @@ See `pdf-annot-preview-mode'."
   "Return the header line of the preview of annotation A.
 
 For a file attachment, the name and size of the file; for any
-other annotation, the subject, author and time of the last
-change, joined with \"; \".  An empty one is left out, e.g. the
-author of an annotation that has none."
+other annotation, the author and time of the last change, joined
+with \"; \".  A missing author is left out; a missing time shows as
+\"No date\"."
   (if (eq (alist-get 'type a) 'file)
       (pdf-annot--attachment-header a)
     (mapconcat #'identity
                (delete ""
                        (mapcar (lambda (property)
                                  (pdf-annot-print-property a property))
-                               '(subject label modified)))
+                               '(label modified)))
                "; ")))
 
 ;;;###autoload

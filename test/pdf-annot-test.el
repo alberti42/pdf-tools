@@ -379,19 +379,21 @@ Contents that start with a dollar sign do not change the mode."
 
 ;;; The child frame of an annotation
 
-(ert-deftest pdf-annot-preview-header-default-joins-three-properties ()
-  "The default header is the subject, author and time of the last change.
+(ert-deftest pdf-annot-preview-header-default-joins-author-and-time ()
+  "The default header is the author and time of the last change.
 
-An empty one is left out."
-  (let ((a `((type . text) (subject . "Note") (label . "Andrea")
+The subject is not shown.  A missing author is left out; a missing
+time shows as \"No date\"."
+  (let ((a `((type . text) (subject . "Hervorheben") (label . "Andrea")
              (modified . ,(encode-time 0 40 12 21 12 2026)))))
-    (should (equal (format "Note; Andrea; %s"
+    (should (equal (format "Andrea; %s"
                            (current-time-string (alist-get 'modified a)))
                    (pdf-annot-preview-header-default a)))
     (setf (alist-get 'label a) nil)
-    (should (equal (format "Note; %s"
-                           (current-time-string (alist-get 'modified a)))
-                   (pdf-annot-preview-header-default a)))))
+    (should (equal (current-time-string (alist-get 'modified a))
+                   (pdf-annot-preview-header-default a)))
+    (setf (alist-get 'modified a) nil)
+    (should (equal "No date" (pdf-annot-preview-header-default a)))))
 
 (ert-deftest pdf-annot-preview-hotspot-carries-the-annotation ()
   "The help text of a hotspot carries its annotation."
