@@ -2769,7 +2769,9 @@ that major mode's hooks, e.g. to turn off `display-line-numbers-mode':
             (lambda () (display-line-numbers-mode -1)))
 
 They run when the preview's buffer changes its major mode, not each
-time it shows an annotation."
+time it shows an annotation.  The preview wraps lines at words
+whatever they do: it sets `truncate-lines' and `word-wrap' after
+them."
   :group 'pdf-annot)
 
 (defun pdf-annot-preview--buffer (a)
@@ -2811,8 +2813,6 @@ time it shows an annotation."
                   (propertize " " 'display '(space :align-to 0))
                   (propertize (replace-regexp-in-string "%" "%%" header)
                               'face 'pdf-annot-preview-header)))
-            truncate-lines nil
-            word-wrap t
             cursor-type nil
             cursor-in-non-selected-windows nil
             ;; No continuation arrows in the fringe.
@@ -2822,6 +2822,11 @@ time it shows an annotation."
       ;; A new major mode turned the minor mode off.
       (unless pdf-annot-preview-buffer-mode
         (pdf-annot-preview-buffer-mode 1))
+      ;; After the hook of the minor mode: turning off a mode there,
+      ;; e.g. `visual-line-mode', can turn wrapping off, and the size
+      ;; of the frame is that of the wrapped text.
+      (setq truncate-lines nil
+            word-wrap t)
       (unless (equal contents "")
         (font-lock-ensure))
       (current-buffer))))

@@ -449,6 +449,21 @@ It runs again only when the major mode changes."
           (should (equal '(emacs-lisp-mode text-mode) calls)))
       (kill-buffer pdf-annot-preview--buffer-name))))
 
+(ert-deftest pdf-annot-preview-buffer-wraps-whatever-the-hook-does ()
+  "The preview wraps at words, even if its hook turns wrapping off.
+E.g. turning off `visual-line-mode' restores the truncation of the
+major mode."
+  (let ((pdf-annot-edit-contents-major-mode 'text-mode)
+        (pdf-annot-preview-header-function #'ignore))
+    (unwind-protect
+        (let ((pdf-annot-preview-buffer-mode-hook
+               (list (lambda () (setq truncate-lines t word-wrap nil)))))
+          (with-current-buffer (pdf-annot-preview--buffer
+                                '((contents . "one")))
+            (should-not truncate-lines)
+            (should word-wrap)))
+      (kill-buffer pdf-annot-preview--buffer-name))))
+
 (ert-deftest pdf-annot-preview-has-the-colors-of-a-buffer ()
   "The preview sets no colors of its own; its border is an option.
 The frame takes its colors from the face `default', as a normal
