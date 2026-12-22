@@ -546,6 +546,43 @@ frame was as large as its parent."
     (should (= 600 (pdf-annot-preview--pixels '(text-pixels . 600)
                                                   nil nil t)))))
 
+(ert-deftest pdf-annot-preview-rooms-leave-the-pointer-and-the-gap ()
+  "The room below and above the pointer excludes a line and the gap."
+  ;; A frame 800 pixels tall, lines of 16, a gap of 8.
+  (should (equal '(76 . 676) (pdf-annot-preview--rooms 800 700 16 8)))
+  (should (equal '(676 . 76) (pdf-annot-preview--rooms 800 100 16 8))))
+
+(ert-deftest pdf-annot-preview-position-keeps-off-the-pointer-and-edges ()
+  "The preview is below or above the pointer, shifted left to fit.
+
+It keeps a gap from the edges of the frame, and does not cover the
+pointer."
+  ;; A frame of 1000 x 800 pixels, columns of 8, lines of 16, a gap
+  ;; of 8.
+  (cl-flet ((pos (width height x y above)
+              (pdf-annot-preview--position width height 1000 800
+                                           x y 8 16 8 above)))
+    ;; Below and right of the pointer.
+    (should (equal '(108 . 116) (pos 300 200 100 100 nil)))
+    ;; Near the right edge: moved left, not to the other side.
+    (should (equal '(692 . 116) (pos 300 200 900 100 nil)))
+    ;; Wider than the frame allows: at the gap.
+    (should (equal '(8 . 116) (pos 1200 200 900 100 nil)))
+    ;; Above the pointer.
+    (should (equal '(108 . 484) (pos 300 200 100 700 t)))
+    ;; As tall as the room above: from the gap down to a line above
+    ;; the pointer.
+    (let* ((above (cdr (pdf-annot-preview--rooms 800 700 16 8)))
+           (top (cdr (pos 300 above 100 700 t))))
+      (should (= 8 top))
+      (should (= (- 700 16) (+ top above))))
+    ;; As tall as the room below: from a line below the pointer down
+    ;; to the gap.
+    (let* ((below (car (pdf-annot-preview--rooms 800 100 16 8)))
+           (top (cdr (pos 300 below 100 100 nil))))
+      (should (= 116 top))
+      (should (= (- 800 8) (+ top below))))))
+
 (ert-deftest pdf-annot-preview-show-help-takes-annotations-only ()
   "The help of an annotation schedules the frame; other help goes on.
 

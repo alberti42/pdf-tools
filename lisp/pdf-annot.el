@@ -2540,7 +2540,8 @@ See `pdf-annot-preview-mode'."
 The value has a form of the frame parameter `height': an integer
 counts lines, a float between 0.0 and 1.0 is a fraction of the
 height of the Emacs frame, and (text-pixels . N) is N pixels.
-Contents taller than that end in an ellipsis.
+Contents taller than that, or than the room above or below the
+mouse pointer, end in an ellipsis.
 
 See `pdf-annot-preview-mode'."
   :type '(choice (integer :tag "Lines")
@@ -2652,7 +2653,10 @@ the annotation's contents, in the major mode
 `pdf-annot-edit-contents-major-mode', with a header line made by
 `pdf-annot-preview-header-function'.  The preview is as wide as the
 longest line, up to `pdf-annot-preview-max-width', and as tall as
-the contents, up to `pdf-annot-preview-max-height'.  It closes when
+the contents, up to `pdf-annot-preview-max-height'.  It opens below
+the pointer, or above it when the contents fit only there or the
+room there is larger, and never covers the pointer; it keeps half a
+line from the edges of the Emacs frame.  It closes when
 the pointer leaves the annotation and when a command runs, e.g. a
 key, a scroll or a click.  A click on the annotation opens the
 contents for editing, as without this mode.
@@ -2769,8 +2773,19 @@ if the pointer left PARENT."
           (set-window-dedicated-p window t))
         (pdf-annot-preview--set-border frame)
         (pdf-annot-preview--set-padding frame)
-        (pdf-annot-preview--fit frame parent)
-        (pdf-annot-preview--place frame parent (cadr mouse) (cddr mouse))
+        (let* ((y (cddr mouse))
+               (rooms (pdf-annot-preview--rooms
+                       (frame-native-height parent) y
+                       (frame-char-height parent)
+                       (pdf-annot-preview--gap parent)))
+               ;; Below the pointer if the contents fit there, else
+               ;; on the side with more room.
+               (above (and (not (pdf-annot-preview--fit
+                                 frame parent (car rooms)))
+                           (> (cdr rooms) (car rooms)))))
+          (when above
+            (pdf-annot-preview--fit frame parent (cdr rooms)))
+          (pdf-annot-preview--place frame parent (cadr mouse) y above))
         (setq pdf-annot-preview--annotation a)
         (make-frame-visible frame)))))
 
@@ -2964,14 +2979,31 @@ columns or lines of FRAME, a fraction of PARENT, or (text-pixels
     (cdr spec))
    (t (error "Invalid size: %S" spec))))
 
-(defun pdf-annot-preview--fit (frame parent)
+(defun pdf-annot-preview--gap (parent)
+  "Return the space in pixels between the preview and PARENT's edges.
+
+Half a line of PARENT."
+  (/ (frame-char-height parent) 2))
+
+(defun pdf-annot-preview--rooms (parent-height y dy gap)
+  "Return the room for the preview below and above the pointer.
+
+The pointer is at Y of a frame PARENT-HEIGHT pixels tall.  The
+preview keeps DY pixels from the pointer and GAP pixels from the
+frame's edges.  The value is (BELOW . ABOVE), in pixels."
+  (cons (- parent-height gap y dy)
+        (- y dy gap)))
+
+(defun pdf-annot-preview--fit (frame parent room)
   "Make FRAME as large as its buffer, within the maximum size.
 
 The maximum size is `pdf-annot-preview-max-width' and
-`pdf-annot-preview-max-height'; a fraction is one of PARENT,
-the frame it may not exceed either.  Contents taller than that end
-in an ellipsis."
+`pdf-annot-preview-max-height', a fraction is one of PARENT, and
+no larger than PARENT less the gap of `pdf-annot-preview--gap' on
+each side.  The height is also at most ROOM pixels.  Contents taller
+than that end in an ellipsis.  Return non-nil if they fit whole."
   (let* ((window (frame-root-window frame))
+         (gap (pdf-annot-preview--gap parent))
          ;; What FRAME has around the text: borders.
          (extra-width (- (frame-native-width frame) (frame-text-width frame)))
          (extra-height (- (frame-native-height frame)
@@ -2979,18 +3011,22 @@ in an ellipsis."
          (max-width
           (- (min (pdf-annot-preview--pixels
                    pdf-annot-preview-max-width frame parent t)
-                  (frame-native-width parent))
+                  (- (frame-native-width parent) (* 2 gap)))
              extra-width))
          (max-height
           (- (min (pdf-annot-preview--pixels
                    pdf-annot-preview-max-height frame parent nil)
-                  (frame-native-height parent))
+                  (- (frame-native-height parent) (* 2 gap))
+                  room)
              extra-height))
          (line-height (frame-char-height frame))
          ;; Sizes in pixels, and down to one line.
          (frame-resize-pixelwise t)
          (window-min-height 1)
          (window-min-width 1))
+    ;; The ellipsis of an earlier fit.
+    (with-current-buffer (window-buffer window)
+      (remove-overlays nil nil 'pdf-annot-preview-ellipsis t))
     ;; Wrap the text at the maximum width, then measure it.
     (set-frame-size frame max-width max-height t)
     (let* ((header (window-header-line-height window))
@@ -3009,14 +3045,16 @@ in an ellipsis."
                 0)))
            (width (min max-width
                        (max (+ (car size) body-extra) header-width)))
-           (height (+ (cdr size) header)))
-      (when (> height max-height)
+           (height (+ (cdr size) header))
+           (whole (<= height max-height)))
+      (unless whole
         ;; Whole lines only, so that the ellipsis is not cut.
         (let ((lines (max 1 (/ (- max-height header) line-height))))
           (setq height (+ header (* line-height lines)))
           (pdf-annot-preview--ellipsis window lines)))
       (set-frame-size frame (max width line-height)
-                      (max height line-height) t))))
+                      (max height line-height) t)
+      whole)))
 
 (defun pdf-annot-preview--string-width (string frame)
   "Return the width of STRING in pixels, as FRAME shows it."
@@ -3040,26 +3078,30 @@ redisplay of WINDOW."
           (overlay-put ov 'display "…")
           (overlay-put ov 'face 'pdf-annot-preview-header))))))
 
-(defun pdf-annot-preview--place (frame parent x y)
-  "Put FRAME below and right of the pointer at X, Y of PARENT.
+(defun pdf-annot-preview--place (frame parent x y above)
+  "Put FRAME next to the pointer at X, Y of PARENT.
 
-Where it does not fit, put it on the other side of the pointer,
-and within PARENT."
-  (let* ((width (frame-pixel-width frame))
-         (height (frame-pixel-height frame))
-         (parent-width (frame-native-width parent))
-         (parent-height (frame-native-height parent))
-         (dx (frame-char-width parent))
-         (dy (frame-char-height parent))
-         (left (+ x dx))
-         (top (+ y dy)))
-    (when (> (+ left width) parent-width)
-      (setq left (- x dx width)))
-    (when (> (+ top height) parent-height)
-      (setq top (- y dy height)))
-    (set-frame-position frame
-                        (max 0 (min left (- parent-width width)))
-                        (max 0 (min top (- parent-height height))))))
+Below the pointer, or above it if ABOVE is non-nil; see
+`pdf-annot-preview--position'."
+  (let ((position (pdf-annot-preview--position
+                   (frame-pixel-width frame) (frame-pixel-height frame)
+                   (frame-native-width parent) (frame-native-height parent)
+                   x y (frame-char-width parent) (frame-char-height parent)
+                   (pdf-annot-preview--gap parent) above)))
+    (set-frame-position frame (car position) (cdr position))))
+
+(defun pdf-annot-preview--position (width height parent-width parent-height
+                                          x y dx dy gap above)
+  "Return (LEFT . TOP) of a preview of WIDTH and HEIGHT pixels.
+
+The pointer is at X, Y of a frame of PARENT-WIDTH and PARENT-HEIGHT
+pixels.  The preview starts DX pixels right of the pointer; where
+it does not fit, it moves left, but keeps GAP pixels from the
+frame's edges.  It is DY pixels below the pointer, or above it if
+ABOVE is non-nil, and keeps GAP pixels from the frame's edges."
+  (cons (max gap (min (+ x dx) (- parent-width gap width)))
+        (max gap (min (if above (- y dy height) (+ y dy))
+                      (- parent-height gap height)))))
 
 ;; * ================================================================== *
 ;; * Listing annotations
