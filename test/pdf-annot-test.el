@@ -575,6 +575,26 @@ frame was as large as its parent."
     (should (= 492 (alist-get 'right rooms)))
     (should (= 292 (alist-get 'left rooms)))))
 
+;; A highlight from the middle of line 1 to the middle of line 2,
+;; lines 40 pixels tall, in a frame 2000 pixels wide; columns of 8,
+;; lines of 16, a gap of 8.
+(ert-deftest pdf-annot-preview-box-holds-the-lines-under-the-preview ()
+  "Below or above, the box holds only the lines the preview lies under.
+
+Beside, it holds all of them."
+  (let ((rects '((500 0 900 40) (10 44 575 84))))
+    ;; The pointer on line 1, right of the end of line 2: the preview
+    ;; lies under line 1 only.
+    (should (equal '(2 -8 908 48)
+                   (pdf-annot-preview--box rects 1100 2000 800 20 8 16 8)))
+    ;; The pointer on line 2: the preview lies under both lines.
+    (should (equal '(2 -8 908 92)
+                   (pdf-annot-preview--box rects 400 2000 300 64 8 16 8)))
+    ;; Under no line: a line from the pointer.
+    (should (equal '(2 48 583 80)
+                   (pdf-annot-preview--box (cdr rects) 300 2000
+                                           570 64 8 16 8)))))
+
 (ert-deftest pdf-annot-preview-side-prefers-below-then-above-then-beside ()
   "Below if the preview fits, then above, then the wider side."
   (let ((rooms '((below . 200) (above . 300) (right . 100) (left . 400))))

@@ -2799,7 +2799,7 @@ if the pointer left PARENT."
         (pdf-annot-preview--set-padding frame)
         (pdf-annot-preview--fit-and-place
          frame parent (cadr mouse) (cddr mouse)
-         (pdf-annot-preview--annotation-box
+         (pdf-annot-preview--annotation-rects
           a parent (cadr mouse) (cddr mouse)))
         (setq pdf-annot-preview--annotation a)
         (make-frame-visible frame)))))
@@ -3003,13 +3003,14 @@ Half a line of PARENT."
 (defconst pdf-annot-preview--min-side-columns 20
   "The fewest columns of a preview beside the annotation or pointer.")
 
-(defun pdf-annot-preview--annotation-box (a parent x y)
-  "Return the box around annotation A, in pixels of PARENT.
+(defun pdf-annot-preview--annotation-rects (a parent x y)
+  "Return the rectangles of annotation A, in pixels of PARENT.
 
-The pointer is at X, Y of PARENT, over A's image.  The box holds
-every rectangle of A, e.g. each line of a highlight, and is clipped
-to the window.  The value is (LEFT TOP RIGHT BOTTOM), or nil if the
-pointer is not over the image of a PDF page."
+The pointer is at X, Y of PARENT, over A's image.  A has one
+rectangle, or one for each line, e.g. of a highlight.  They are
+clipped to the window; a rectangle outside it is left out.  The
+value is a list of (LEFT TOP RIGHT BOTTOM), or nil if the pointer
+is not over the image of a PDF page."
   (let* ((posn (posn-at-x-y x y parent))
          (window (posn-window posn))
          (object (posn-object-x-y posn)))
@@ -3026,11 +3027,41 @@ pointer is not over the image of a PDF page."
              (dx (- x (car object)))
              (dy (- y (cdr object)))
              (inside (window-inside-pixel-edges window)))
-        (list (max (nth 0 inside) (+ dx (apply #'min (mapcar #'car edges))))
-              (max (nth 1 inside) (+ dy (apply #'min (mapcar #'cadr edges))))
-              (min (nth 2 inside) (+ dx (apply #'max (mapcar #'caddr edges))))
-              (min (nth 3 inside)
-                   (+ dy (apply #'max (mapcar #'cadddr edges)))))))))
+        (delq nil
+              (mapcar
+               (lambda (e)
+                 (let ((left (max (nth 0 inside) (+ dx (nth 0 e))))
+                       (top (max (nth 1 inside) (+ dy (nth 1 e))))
+                       (right (min (nth 2 inside) (+ dx (nth 2 e))))
+                       (bottom (min (nth 3 inside) (+ dy (nth 3 e)))))
+                   (and (< left right) (< top bottom)
+                        (list left top right bottom))))
+               edges))))))
+
+(defun pdf-annot-preview--box (rects width parent-width x y dx dy gap)
+  "Return the box that a preview WIDTH pixels wide keeps out of.
+
+RECTS are the rectangles of the annotation, as
+`pdf-annot-preview--annotation-rects' returns.  The pointer is at
+X, Y of a frame PARENT-WIDTH pixels wide.  Below or above the
+annotation, the preview starts DX pixels right of the pointer, or
+further left to fit; it keeps GAP pixels from the rectangles it
+lies under or over, e.g. not from a last line that ends left of
+it, and at least DY pixels from the pointer.  Beside the
+annotation, it keeps GAP pixels from all of them.  The value is
+\(LEFT TOP RIGHT BOTTOM)."
+  (let* ((span-left (max gap (min (+ x dx) (- parent-width gap width))))
+         (span-right (+ span-left width))
+         (under (seq-filter (lambda (r)
+                              (and (< (nth 0 r) span-right)
+                                   (< span-left (nth 2 r))))
+                            rects)))
+    (list (- (apply #'min (mapcar #'car rects)) gap)
+          (apply #'min (- y dy)
+                 (mapcar (lambda (r) (- (nth 1 r) gap)) under))
+          (+ (apply #'max (mapcar #'caddr rects)) gap)
+          (apply #'max (+ y dy)
+                 (mapcar (lambda (r) (+ (nth 3 r) gap)) under)))))
 
 (defun pdf-annot-preview--rooms (parent-width parent-height box gap)
   "Return the room for the preview on each side of BOX.
@@ -3063,13 +3094,14 @@ returns."
         (and (>= (funcall room beside) min-width)
              beside))))))
 
-(defun pdf-annot-preview--fit-and-place (frame parent x y box)
-  "Size FRAME and put it outside BOX, near the pointer at X, Y of PARENT.
+(defun pdf-annot-preview--fit-and-place (frame parent x y rects)
+  "Size FRAME and put it outside RECTS, near the pointer at X, Y of PARENT.
 
-BOX is the box around the annotation, as
-`pdf-annot-preview--annotation-box' returns, or nil.  The preview
-keeps half a line from it, so that the pointer can move over the
-annotation without reaching the preview.  It goes below the box if
+RECTS are the rectangles of the annotation, as
+`pdf-annot-preview--annotation-rects' returns, or nil.  The preview
+keeps half a line from the box of `pdf-annot-preview--box', so that
+the pointer can move over the annotation without reaching the
+preview.  It goes below the box if
 the whole contents fit there, else above it if they fit there,
 else beside it, on the side with more room, as tall as PARENT
 allows, if that side has room for
@@ -3083,16 +3115,15 @@ more room, cut to it."
          (dx (frame-char-width parent))
          (dy (frame-char-height parent))
          (pointer (list (- x dx) (- y dy) (+ x dx) (+ y dy)))
-         (boxes (append (and box
-                             (list (list (- (nth 0 box) gap)
-                                         (- (nth 1 box) gap)
-                                         (+ (nth 2 box) gap)
-                                         (+ (nth 3 box) gap))))
-                        (list pointer)))
          (min-width (* pdf-annot-preview--min-side-columns
                        (frame-char-width frame)))
-         placed rooms side)
+         boxes placed rooms side)
     (pdf-annot-preview--fit frame parent parent-width parent-height)
+    (setq boxes (append (and rects
+                             (list (pdf-annot-preview--box
+                                    rects (frame-pixel-width frame)
+                                    parent-width x y dx dy gap)))
+                        (list pointer)))
     (let ((height (frame-pixel-height frame)))
       (while (and boxes (not side))
         (setq placed (pop boxes)
