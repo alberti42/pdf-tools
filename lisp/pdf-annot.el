@@ -2567,6 +2567,21 @@ them as the list of annotations does.  A key can be missing, e.g.
 See `pdf-annot-preview-mode'."
   :type 'function)
 
+(defcustom pdf-annot-preview-padding 0.5
+  "Space between the border of the preview and its text, on the sides.
+
+A number for the left and the right side, or a pair (LEFT . RIGHT).
+An integer counts pixels.  A float is a fraction of a column, as
+for `line-spacing': 0.5 is half a column, and grows with the font.
+The header line starts where the text does.  The margins of the
+preview's buffer are 0, so this is all the space on the sides.
+
+See `pdf-annot-preview-mode'."
+  :type '(choice (number :tag "Both sides")
+                 (cons :tag "Each side"
+                       (number :tag "Left")
+                       (number :tag "Right"))))
+
 (defcustom pdf-annot-preview-border-width 1
   "Width of the border around the preview of an annotation, in pixels.
 
@@ -2752,6 +2767,7 @@ if the pointer left PARENT."
           (set-window-buffer window buffer)
           (set-window-dedicated-p window t))
         (pdf-annot-preview--set-border frame)
+        (pdf-annot-preview--set-padding frame)
         (pdf-annot-preview--fit frame parent)
         (pdf-annot-preview--place frame parent (cadr mouse) (cddr mouse))
         (setq pdf-annot-preview--annotation a)
@@ -2769,8 +2785,9 @@ that major mode's hooks, e.g. to turn off `display-line-numbers-mode':
             (lambda () (display-line-numbers-mode -1)))
 
 They run when the preview's buffer changes its major mode, not each
-time it shows an annotation.  The preview wraps lines at words
-whatever they do: it sets `truncate-lines' and `word-wrap' after
+time it shows an annotation.  The preview wraps lines at words and
+has no margins whatever they do: it sets `truncate-lines',
+`word-wrap', `left-margin-width' and `right-margin-width' after
 them."
   :group 'pdf-annot)
 
@@ -2824,12 +2841,40 @@ them."
         (pdf-annot-preview-buffer-mode 1))
       ;; After the hook of the minor mode: turning off a mode there,
       ;; e.g. `visual-line-mode', can turn wrapping off, and the size
-      ;; of the frame is that of the wrapped text.
+      ;; of the frame is that of the wrapped text.  No margins: the
+      ;; padding is all the space on the sides.
       (setq truncate-lines nil
-            word-wrap t)
+            word-wrap t
+            left-margin-width 0
+            right-margin-width 0)
       (unless (equal contents "")
         (font-lock-ensure))
       (current-buffer))))
+
+(defun pdf-annot-preview--padding (frame)
+  "Return the padding of FRAME in pixels: (LEFT . RIGHT).
+See `pdf-annot-preview-padding'."
+  (let ((spec pdf-annot-preview-padding)
+        (column (frame-char-width frame)))
+    (cl-flet ((pixels (value)
+                (cond ((floatp value) (round (* value column)))
+                      ((integerp value) value)
+                      (t 0))))
+      (if (consp spec)
+          (cons (pixels (car spec)) (pixels (cdr spec)))
+        (cons (pixels spec) (pixels spec))))))
+
+(defun pdf-annot-preview--set-padding (frame)
+  "Give FRAME the padding of `pdf-annot-preview-padding'.
+
+The padding is the fringes of FRAME's window, in the background
+color; the window has no margins."
+  (let ((padding (pdf-annot-preview--padding frame))
+        (window (frame-root-window frame)))
+    (set-window-margins window 0 0)
+    ;; A window without a right fringe keeps its last column for `\'.
+    (set-window-fringes window (car padding) (max 1 (cdr padding)) nil t)
+    (set-face-background 'fringe (face-background 'default frame) frame)))
 
 (defun pdf-annot-preview--set-border (frame)
   "Give the border of FRAME the color of `pdf-annot-preview-border'.
@@ -2889,10 +2934,9 @@ made the frame as large as PARENT."
     (tab-bar-lines . 0)
     (vertical-scroll-bars . nil)
     (horizontal-scroll-bars . nil)
-    ;; The text starts where the header line does.  The
-    ;; right fringe keeps a `\' off the wrapped lines.
+    ;; `pdf-annot-preview--set-padding' sets the fringes.
     (left-fringe . 0)
-    (right-fringe . 4)
+    (right-fringe . 1)
     (internal-border-width . ,pdf-annot-preview-border-width)
     (child-frame-border-width . ,pdf-annot-preview-border-width)
     (cursor-type . nil)

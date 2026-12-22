@@ -450,19 +450,34 @@ It runs again only when the major mode changes."
       (kill-buffer pdf-annot-preview--buffer-name))))
 
 (ert-deftest pdf-annot-preview-buffer-wraps-whatever-the-hook-does ()
-  "The preview wraps at words, even if its hook turns wrapping off.
+  "The preview wraps at words and has no margins, whatever its hook does.
 E.g. turning off `visual-line-mode' restores the truncation of the
-major mode."
+major mode, and a mode can set margins."
   (let ((pdf-annot-edit-contents-major-mode 'text-mode)
         (pdf-annot-preview-header-function #'ignore))
     (unwind-protect
         (let ((pdf-annot-preview-buffer-mode-hook
-               (list (lambda () (setq truncate-lines t word-wrap nil)))))
+               (list (lambda () (setq truncate-lines t word-wrap nil
+                                      left-margin-width 1
+                                      right-margin-width 2)))))
           (with-current-buffer (pdf-annot-preview--buffer
                                 '((contents . "one")))
             (should-not truncate-lines)
-            (should word-wrap)))
+            (should word-wrap)
+            (should (= 0 left-margin-width))
+            (should (= 0 right-margin-width))))
       (kill-buffer pdf-annot-preview--buffer-name))))
+
+(ert-deftest pdf-annot-preview-padding-reads-pixels-and-fractions ()
+  "An integer counts pixels; a float is a fraction of a column.
+A number is the padding of both sides; a pair is (LEFT . RIGHT)."
+  (cl-letf (((symbol-function 'frame-char-width) (lambda (&rest _) 8)))
+    (let ((pdf-annot-preview-padding 0.5))
+      (should (equal '(4 . 4) (pdf-annot-preview--padding nil))))
+    (let ((pdf-annot-preview-padding 3))
+      (should (equal '(3 . 3) (pdf-annot-preview--padding nil))))
+    (let ((pdf-annot-preview-padding '(0.25 . 0)))
+      (should (equal '(2 . 0) (pdf-annot-preview--padding nil))))))
 
 (ert-deftest pdf-annot-preview-has-the-colors-of-a-buffer ()
   "The preview sets no colors of its own; its border is an option.
