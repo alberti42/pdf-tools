@@ -1,5 +1,5 @@
 -*- org -*-
-* Version 2.3.1 (unreleased)
+* Version 2.3.1
 ** The header of a preview no longer shows the subject
 - ~pdf-annot-preview-header-default~ shows the author and time of the last change of an annotation.  It showed the subject first, which is "No subject" for most annotations, and for those made in Acrobat the name of the tool, e.g. "Hervorheben", which repeats the type.  The docstring of ~pdf-annot-preview-header-function~ shows how to add the subject back.
 
