@@ -395,6 +395,26 @@ time shows as \"No date\"."
     (setf (alist-get 'modified a) nil)
     (should (equal "No date" (pdf-annot-preview-header-default a)))))
 
+;; A highlight that starts in the middle of line 1, covers line 2 and
+;; ends halfway through line 3, with lines 20 pixels tall and gaps of
+;; 4.
+(ert-deftest pdf-annot-hotspot-strips-fill-the-gaps-between-lines ()
+  "A strip fills the gap between two lines, over their overlap."
+  (should (equal '((300 20 900 24) (100 44 400 48))
+                 (pdf-annot--hotspot-strips
+                  '((300 0 900 20) (100 24 900 44) (100 48 400 68))))))
+
+(ert-deftest pdf-annot-hotspot-strips-only-between-close-lines ()
+  "No strip between rectangles apart, side by side, or touching."
+  ;; A gap taller than a line, e.g. the end of a column and the start
+  ;; of the next.
+  (should-not (pdf-annot--hotspot-strips '((100 0 400 20) (100 60 400 80))))
+  ;; Side by side, no horizontal overlap.
+  (should-not (pdf-annot--hotspot-strips '((100 0 400 20) (500 24 900 44))))
+  ;; Touching or overlapping lines need no strip.
+  (should-not (pdf-annot--hotspot-strips '((100 0 400 20) (100 20 400 40))))
+  (should-not (pdf-annot--hotspot-strips '((100 0 400 20)))))
+
 (ert-deftest pdf-annot-preview-hotspot-carries-the-annotation ()
   "The help text of a hotspot carries its annotation."
   (pdf-annot-test-with-pdf

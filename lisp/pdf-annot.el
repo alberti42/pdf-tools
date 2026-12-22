@@ -1789,6 +1789,29 @@ i.e. a non mouse-movement event is read."
                              (pdf-annot-create-hotspots a size)))
                          (pdf-annot-getannots page))))
 
+(defun pdf-annot--hotspot-strips (edges)
+  "Return the strips between the rectangles EDGES of one annotation.
+
+EDGES is a list of (LEFT TOP RIGHT BOT), e.g. the lines of a
+highlight.  For two rectangles that overlap horizontally, with a
+gap between them no taller than the shorter of the two, a strip
+fills the gap over their overlap.  As hotspots, the strips let the
+pointer move from one line to the next without leaving the
+annotation."
+  (let (strips)
+    (dolist (upper edges)
+      (dolist (lower edges)
+        (pdf-util-with-edges (upper lower)
+          (let ((left (max upper-left lower-left))
+                (right (min upper-right lower-right)))
+            (when (and (< left right)
+                       (< upper-bot lower-top)
+                       (<= (- lower-top upper-bot)
+                           (min (- upper-bot upper-top)
+                                (- lower-bot lower-top))))
+              (push (list left upper-bot right lower-top) strips))))))
+    (nreverse strips)))
+
 (defun pdf-annot-create-hotspots (a size)
   "Return a list of image hotspots for annotation A.
 
@@ -1800,7 +1823,7 @@ SIZE is a cons (SX . SY), by which edges are scaled."
         (moveable-p (memq (pdf-annot-get a 'type)
                           '(file text)))
         hotspots)
-    (dolist (e edges)
+    (dolist (e (append edges (pdf-annot--hotspot-strips edges)))
       (pdf-util-with-edges (e)
         (push `((rect . ((,e-left . ,e-top) . (,e-right . ,e-bot)))
                 ,id
