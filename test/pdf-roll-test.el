@@ -348,6 +348,29 @@ and redisplay would then scroll the window to page 1."
         (push (overlay-get ov 'category) categories)))
     categories))
 
+(ert-deftest pdf-roll-keeps-the-window-start-redisplay-changes ()
+  "A start that redisplay chose is put back to the page of the window."
+  (pdf-test-with-test-pdf
+    (unless (derived-mode-p 'pdf-view-mode) (pdf-view-mode))
+    (should (memq #'pdf-roll-keep-window-start window-scroll-functions))
+    (save-window-excursion
+      (switch-to-buffer (current-buffer))
+      (let* ((window (selected-window))
+             (start (pdf-roll-page-to-pos 2)))
+        ;; Batch Emacs displays no images, and so makes no page overlays.
+        (cl-letf (((symbol-function 'pdf-roll-page-overlay)
+                   (lambda (&rest _) t)))
+          (setf (pdf-view-current-page window) 2)
+          (set-window-start window (+ start 2) t)
+          (pdf-roll-keep-window-start window (+ start 2))
+          (should (= start (window-start window)))
+          ;; Setting them again when nothing moved makes redisplay loop.
+          (cl-letf (((symbol-function 'set-window-start)
+                     (lambda (&rest _) (ert-fail "start set again")))
+                    ((symbol-function 'set-window-vscroll)
+                     (lambda (&rest _) (ert-fail "vscroll set again"))))
+            (pdf-roll-keep-window-start window start)))))))
+
 (ert-deftest pdf-roll-text-terminal-shows-the-message-and-no-page ()
   "A window that cannot display images shows the message over the buffer.
 It has no overlay of a page or a margin, and asks the server for no page."

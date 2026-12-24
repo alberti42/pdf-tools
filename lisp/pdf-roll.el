@@ -403,6 +403,26 @@ message of `pdf-roll-new-window-function' at the top, and draws no page."
                 `(,page ,height ,(window-pixel-width win) ,vscroll nil)))
         (when page-changed (run-hooks 'pdf-view-after-change-page-hook))))))
 
+;; Redisplay discards the window start `pdf-roll-pre-redisplay' sets when
+;; point is within `scroll-margin' lines of the top, as it always is with a
+;; margin of 2 or more: a page is one screen line.  `scroll-margin' set
+;; locally does not prevent it, because redisplay reads the margin before
+;; it makes the buffer of the window current.
+(defun pdf-roll-keep-window-start (window start)
+  "Give WINDOW back the start and vscroll of its page if START is another.
+It is on `window-scroll-functions', which redisplay calls with the START
+it has chosen for WINDOW, before it draws WINDOW from it.  If START is
+the page's, do nothing: setting the start and the vscroll again makes
+redisplay call this again, without end."
+  (let* ((page (pdf-view-current-page window))
+         (page-start (and page (pdf-roll-page-to-pos page))))
+    (when (and page
+               (not (eq start page-start))
+               (pdf-roll-page-overlay page window))
+      (set-window-start window page-start t)
+      (set-window-vscroll window (or (image-mode-window-get 'vscroll window) 0)
+                          t))))
+
 ;;; Page navigation commands
 (defun pdf-roll-goto-page-start ()
   "Go to the start of the first displayed page."
@@ -679,6 +699,7 @@ the revert function, so they are run here."
   (setq-local mwheel-scroll-down-function #'pdf-roll-scroll-backward)
   (remove-hook 'window-configuration-change-hook 'image-mode-reapply-winprops t)
   (add-hook 'pre-redisplay-functions 'pdf-roll-pre-redisplay nil t)
+  (add-hook 'window-scroll-functions #'pdf-roll-keep-window-start nil t)
   (add-hook 'pdf-roll-after-change-page-hook 'pdf-history-before-change-page-hook nil t)
   (make-local-variable 'pdf-roll--state)
   (setq-local minor-mode-overriding-map-alist
