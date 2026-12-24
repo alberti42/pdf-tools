@@ -71,9 +71,7 @@ too, usually by cherry-picking the pull request's commits.
   as you prefer.  Both are reviewed.
 - A problem in code only this fork has: please report it [[https://github.com/alberti42/pdf-tools/issues][here]].
 
-Pull requests are welcome here.  GitHub proposes the original project as the
-target of a new pull request; choose =alberti42/pdf-tools= and the branch
-=master= instead.
+Pull requests are welcome here, especially for code only this fork has.
 
 From the table of contents on, this file is the upstream README.
 
