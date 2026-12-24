@@ -354,6 +354,12 @@ or, for all PDFs:
 #+end_src
 In that mode ~SPC~ and ~DEL~ scroll a screen within the page and turn it at its bottom and top, and ~C-n~, ~C-p~ and the mouse wheel scroll by lines and turn the page there if ~pdf-view-turn-page-at-top-and-bottom~ is non-nil (the default).
 
+To have ~C-n~, ~C-p~ and the mouse wheel stop at the bottom and top of the page instead:
+#+begin_src elisp
+  (setq pdf-view-turn-page-at-top-and-bottom nil)
+#+end_src
+This option has an effect only in ~pdf-view-single-page-mode~.  Before version 2.0.0 it was called ~pdf-view-continuous~; the old name still works.
+
 You can customize the appearance with:
 - ~pdf-roll-vertical-margin~: Pixel height of margin between pages (default: 2)
 - ~pdf-roll-margin-color~: Color of the margin between pages (default: "gray")

@@ -96,12 +96,15 @@ See `pdf-view-page-down'."
 (defcustom pdf-view-turn-page-at-top-and-bottom t
   "Whether scrolling past the top or bottom of a page turns the page.
 
+This has an effect only in `pdf-view-single-page-mode'; otherwise
+`pdf-view-mode' scrolls continuously.
+
 When non-nil, scrolling down past the bottom of the page shows the next
 page from its top, and scrolling up past the top shows the previous page
 from its bottom, by lines and with the mouse wheel alike.  When nil,
 scrolling stops at the top and bottom of the page, and only SPC and DEL
 without a prefix argument, or the commands that turn pages, move to
-another page.  It applies when one page is shown at a time."
+another page."
   :type 'boolean
   :group 'pdf-view)
 
