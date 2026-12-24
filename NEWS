@@ -1,5 +1,5 @@
 -*- org -*-
-* Version 2.3.2 (unreleased)
+* Version 2.3.2
 ** Fixes
 - With ~scroll-margin~ set to 2 or more, a PDF window keeps its place when the minibuffer grows or shrinks, e.g. on =C-x C-f= and =C-g= in the edit buffer of an annotation.  It showed a lower part of the next page, where the annotations of the page before were gone, until a click in the window.
 
