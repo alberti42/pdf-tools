@@ -471,6 +471,19 @@ It runs again only when the major mode changes."
           (should (equal '(emacs-lisp-mode text-mode) calls)))
       (kill-buffer pdf-annot-preview--buffer-name))))
 
+(ert-deftest pdf-annot-preview-major-mode-starts-at-the-beginning ()
+  "The major mode of the preview is turned on with point at the start.
+A mode that shows the source of the markup at point, e.g. with
+`markdown-ts-appear-mode', would show that of the end otherwise."
+  (let ((pdf-annot-edit-contents-major-mode 'text-mode)
+        (pdf-annot-preview-header-function #'ignore)
+        (point nil))
+    (unwind-protect
+        (let ((text-mode-hook (list (lambda () (setq point (point))))))
+          (pdf-annot-preview--buffer '((contents . "one\ntwo")))
+          (should (equal 1 point)))
+      (kill-buffer pdf-annot-preview--buffer-name))))
+
 (ert-deftest pdf-annot-preview-buffer-wraps-whatever-the-hook-does ()
   "The preview wraps at words and has no margins, whatever its hook does.
 E.g. turning off `visual-line-mode' restores the truncation of the

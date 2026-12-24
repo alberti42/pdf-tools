@@ -2846,6 +2846,9 @@ them."
           (setq header nil))
          (t
           (insert contents)
+          ;; Before the major mode: a mode that shows the source of the
+          ;; markup at point would show that of the end of the contents.
+          (goto-char (point-min))
           (let ((mode (pdf-annot-edit-contents--major-mode t)))
             (unless (eq major-mode mode)
               (funcall mode))))))
