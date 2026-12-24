@@ -199,11 +199,11 @@ jobs:
   # The live badges of the README: for each system, a JSON file that
   # shields.io draws, and a page that forwards to the system's job.  On
   # the branch `badges', which GitHub Pages serves.  Only for runs on
-  # merged.
+  # master.
   badges:
     name: Badges
     needs: [static, linux, linux-arm64, macos, windows, bsd]
-    if: always() && github.ref == 'refs/heads/merged'
+    if: always() && github.ref == 'refs/heads/master'
     runs-on: ubuntu-24.04
     permissions:
       contents: write

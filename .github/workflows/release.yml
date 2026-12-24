@@ -3,7 +3,7 @@ name: Release
 # Build the files of a release, attest their provenance, and create a
 # draft release with them.  Started by hand, for a version VERSION:
 #
-#   gh workflow run release.yml -f version=VERSION --ref merged
+#   gh workflow run release.yml -f version=VERSION --ref master
 #
 # The files: the source archive, and an epdfinfo for Linux (x86_64 and
 # arm64, static), macOS (universal, signed and notarized) and Windows
@@ -20,7 +20,7 @@ name: Release
 #   gh attestation verify FILE -R alberti42/pdf-tools
 #
 # Signing and notarizing use the secrets of the environment `release',
-# which only runs from the branch `merged' may use.
+# which only runs from the branch `master' may use.
 
 on:
   workflow_dispatch:
