@@ -440,6 +440,22 @@ middle of a redisplay."
             (should (eq system-type 'darwin))
           (should (equal plain image)))))))
 
+(ert-deftest pdf-info-render-screen-args ()
+  (with-temp-buffer
+    (let ((pdf-info--server-version "1.4.0")
+          (pdf-info-render-for-screen t))
+      ;; No screen is recorded, as on systems other than macOS.
+      (should-not (pdf-info--render-screen-args (current-buffer)))
+      (setq pdf-info-screen '(-720 450))
+      (should (equal '(:render/screen "-720 450")
+                     (pdf-info--render-screen-args (current-buffer))))
+      ;; The page is not displayed.
+      (let ((pdf-info-render-for-screen nil))
+        (should-not (pdf-info--render-screen-args (current-buffer))))
+      (dolist (version '("1.3.0" nil))
+        (let ((pdf-info--server-version version))
+          (should-not (pdf-info--render-screen-args (current-buffer))))))))
+
 (ert-deftest pdf-info-render-options-older-server ()
   (pdf-test-with-test-pdf
     ;; A server older than 1.1.0 keeps the options of the document.

@@ -348,7 +348,9 @@ It should be added to `pre-redisplay-functions' buffer locally.
 A window that cannot display images, as in a text terminal, shows the
 message of `pdf-roll-new-window-function' at the top, and draws no page."
   (if (pdf-view-window-images-p win)
-      (pdf-roll--pre-redisplay-pages win)
+      (progn
+        (pdf-view--update-screen win)
+        (pdf-roll--pre-redisplay-pages win))
     (with-demoted-errors "Error in image roll pre-redisplay: %S"
       (pdf-roll-new-window-function win)
       (set-window-vscroll win 0 t)

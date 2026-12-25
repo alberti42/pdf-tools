@@ -1602,6 +1602,13 @@ and the image cache of Emacs keeps both besides the image displayed."
            (nconc ,image (list :map ,map))
          ,image))))
 
+(defun pdf-view--update-screen (window)
+  "Record the screen that shows WINDOW, if none is recorded.
+The pages of the buffer, which WINDOW shows, are rendered in the colors
+of `pdf-info-screen'."
+  (unless pdf-info-screen
+    (setq pdf-info-screen (pdf-util-frame-screen (window-frame window)))))
+
 (defun pdf-view-create-page (page &optional window)
   "Create an image of PAGE for display on WINDOW."
   (let* ((size (pdf-view-desired-image-size page window))
@@ -1680,6 +1687,7 @@ It is on `pdf-info-close-document-hook'."
           (if (pdf-cache-lookup-image page width width)
               (pdf-view--render-finish-later request)
             (let* ((buffer (current-buffer))
+                   (pdf-info-render-for-screen t)
                    (pdf-info-asynchronous
                     (lambda (status data)
                       (when (buffer-live-p buffer)
@@ -2226,7 +2234,8 @@ This is more useful for commands like
                  (if rectangle-p 'pdf-view-rectangle 'pdf-view-region)
                  (bound-and-true-p pdf-view-dark-minor-mode)))
         (page (car region))
-        (width (car (pdf-view-image-size))))
+        (width (car (pdf-view-image-size)))
+        (pdf-info-render-for-screen t))
     (pdf-view-display-image
      (pdf-view-create-image
          (if rectangle-p

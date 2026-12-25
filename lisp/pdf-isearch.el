@@ -748,6 +748,7 @@ MATCH-BG LAZY-FG LAZY-BG\)."
            (tick (cl-incf pdf-isearch--hl-matches-tick)))
       (dolist (page pages)
         (let* ((width (car (pdf-view-image-size nil window page)))
+               (pdf-info-render-for-screen t)
                (pdf-info-asynchronous
                 (lambda (status data)
                   (when (and (null status)

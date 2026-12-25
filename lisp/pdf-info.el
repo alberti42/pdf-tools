@@ -2365,12 +2365,37 @@ The options are `pdf-info-render-options' of FILE-OR-BUFFER if it
 is a buffer, else of the current buffer, as arguments for the
 server.  Return nil if the server is older than version 1.1.0."
   (when (pdf-info--render-options-per-request-p)
-    (pdf-info--option-args
-     (or (buffer-local-value 'pdf-info-render-options
-                             (if (bufferp file-or-buffer)
-                                 file-or-buffer
-                               (current-buffer)))
-         pdf-info--default-render-options))))
+    (let ((buffer (if (bufferp file-or-buffer)
+                      file-or-buffer
+                    (current-buffer))))
+      (append
+       (pdf-info--option-args
+        (or (buffer-local-value 'pdf-info-render-options buffer)
+            pdf-info--default-render-options))
+       (pdf-info--render-screen-args buffer)))))
+
+(defvar-local pdf-info-screen nil
+  "The screen on macOS in whose colors the pages of the buffer are displayed.
+It is a point (X Y) in the middle of the screen, or nil.")
+
+(defvar pdf-info-render-for-screen nil
+  "Non-nil if a page is rendered to be displayed in Emacs.
+The code that displays a page binds it to t.  The server then renders
+the page in the colors of the screen `pdf-info-screen', and Emacs draws
+it without converting its colors.  Otherwise, e.g. for an image that is
+saved, the page is rendered in sRGB.")
+
+(defun pdf-info--render-screen-args (buffer)
+  "Return the arguments that ask for the colors of the screen of BUFFER.
+Return nil if the page is not displayed (see
+`pdf-info-render-for-screen'), if BUFFER has no `pdf-info-screen', or
+if the server is older than version 1.4.0."
+  (let ((screen (buffer-local-value 'pdf-info-screen buffer)))
+    (when (and pdf-info-render-for-screen
+               screen
+               pdf-info--server-version
+               (not (version< pdf-info--server-version "1.4.0")))
+      (list :render/screen (format "%d %d" (nth 0 screen) (nth 1 screen))))))
 
 (defun pdf-info-set-render-options (options &optional buffer)
   "Set the render options of BUFFER, by default the current buffer.

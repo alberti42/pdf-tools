@@ -1206,3 +1206,54 @@ The parent `image-mode-map' remaps them to image commands."
     (let ((pdf-view--window-images-p-function (lambda (_window) nil)))
       (should-error (call-interactively #'pdf-view-forward-hscroll)
                     :type 'user-error))))
+
+(defun pdf-view-test-screens-of-renderpage (fn)
+  "Call FN and return the :render/screen of each renderpage request it sent.
+The requests are not sent to the server."
+  (let (screens)
+    (cl-letf (((symbol-function 'pdf-info-query)
+               (lambda (command _file &rest args)
+                 (when (eq command 'renderpage)
+                   (push (cadr (memq :render/screen args)) screens))
+                 "")))
+      (funcall fn))
+    screens))
+
+(ert-deftest pdf-view-displayed-pages-in-colors-of-screen ()
+  "Pages that are displayed are rendered for the screen, extracted ones not."
+  (pdf-test-with-test-pdf
+    (pdf-view-mode)
+    (setq pdf-info-screen '(720 450))
+    (let ((window (selected-window)))
+      (dolist (fn (list (lambda () (pdf-cache-renderpage 1 100))
+                        (lambda ()
+                          (let ((pdf-cache-image-inihibit t))
+                            (pdf-cache-renderpage 1 100)))
+                        (lambda ()
+                          (pdf-cache-renderpage-text-regions
+                           1 100 nil '("black" "white" (0 0 1 1))))
+                        (lambda ()
+                          (pdf-cache-renderpage-highlight
+                           1 100 '("black" "white" 0.5 (0 0 1 1))))
+                        (lambda ()
+                          (set-window-buffer window (current-buffer))
+                          (setq pdf-view--render-queue
+                                (list (pdf-view--render-request 1 window)))
+                          (pdf-view--render-next))))
+        (pdf-cache-clear-images)
+        (should (equal '("720 450")
+                       (pdf-view-test-screens-of-renderpage fn)))))
+    (with-temp-buffer
+      (let ((output (current-buffer)))
+        (with-current-buffer (window-buffer)
+          ;; Emacs in batch shows no images.
+          (cl-letf (((symbol-function 'pdf-view-image-type) (lambda () 'png))
+                    ((symbol-function 'insert-image) #'ignore)
+                    ((symbol-function 'create-image) #'ignore)
+                    ((symbol-function 'image-mode) #'ignore))
+            (should (equal '(nil)
+                           (pdf-view-test-screens-of-renderpage
+                            (lambda ()
+                              (pdf-view-extract-region-image
+                               '(1 (0 0 1 1)) 1 '(100 . 100)
+                               output t)))))))))))

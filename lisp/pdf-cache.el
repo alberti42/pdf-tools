@@ -402,9 +402,11 @@ is at least MIN-WIDTH and, if non-nil, at most MAX-WIDTH.
 If such an image is not available in the cache, call
 `pdf-info-renderpage' to create one."
   (if pdf-cache-image-inihibit
-      (pdf-info-renderpage page min-width)
+      (let ((pdf-info-render-for-screen t))
+        (pdf-info-renderpage page min-width))
     (or (pdf-cache-get-image page min-width max-width)
-        (let ((data (pdf-info-renderpage page min-width)))
+        (let ((data (let ((pdf-info-render-for-screen t))
+                      (pdf-info-renderpage page min-width))))
           (pdf-cache-put-image page min-width data)
           data))))
 
@@ -415,14 +417,16 @@ If such an image is not available in the cache, call
 See also `pdf-info-renderpage-text-regions' and
 `pdf-cache-renderpage'."
   (if pdf-cache-image-inihibit
-      (apply #'pdf-info-renderpage-text-regions
-             page width single-line-p nil nil selection)
+      (let ((pdf-info-render-for-screen t))
+        (apply #'pdf-info-renderpage-text-regions
+               page width single-line-p nil nil selection))
     (let ((hash (sxhash
                  (format "%S" (cons 'renderpage-text-regions
                                     (cons single-line-p selection))))))
       (or (pdf-cache-get-image page width width hash)
-          (let ((data (apply #'pdf-info-renderpage-text-regions
-                             page width single-line-p nil nil selection)))
+          (let ((data (let ((pdf-info-render-for-screen t))
+                        (apply #'pdf-info-renderpage-text-regions
+                               page width single-line-p nil nil selection))))
             (pdf-cache-put-image page width data hash)
             data)))))
 
@@ -432,14 +436,16 @@ See also `pdf-info-renderpage-text-regions' and
 See also `pdf-info-renderpage-highlight' and
 `pdf-cache-renderpage'."
   (if pdf-cache-image-inihibit
-      (apply #'pdf-info-renderpage-highlight
-             page width nil regions)
+      (let ((pdf-info-render-for-screen t))
+        (apply #'pdf-info-renderpage-highlight
+               page width nil regions))
     (let ((hash (sxhash
                  (format "%S" (cons 'renderpage-highlight
                                     regions)))))
       (or (pdf-cache-get-image page width width hash)
-          (let ((data (apply #'pdf-info-renderpage-highlight
-                             page width nil regions)))
+          (let ((data (let ((pdf-info-render-for-screen t))
+                        (apply #'pdf-info-renderpage-highlight
+                               page width nil regions))))
             (pdf-cache-put-image page width data hash)
             data)))))
 
@@ -546,7 +552,8 @@ WINDOW and IMAGE-WIDTH decide the page and scale of the final image."
                           ;; in this buffer.
                           (pdf-cache--prefetch-stop))))))))
           (condition-case err
-              (pdf-info-renderpage page image-width)
+              (let ((pdf-info-render-for-screen t))
+                (pdf-info-renderpage page image-width))
             (error
              (pdf-cache-prefetch-minor-mode -1)
              (signal (car err) (cdr err)))))))))

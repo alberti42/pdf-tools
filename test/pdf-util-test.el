@@ -60,3 +60,14 @@ An error about a font names the option to set it in."
                                   " (name a font file with -font, e.g. in `%s')"
                                   'pdf-links-read-link-convert-commands)))))
       (delete-file program))))
+
+(ert-deftest pdf-util-frame-screen ()
+  (cl-letf* ((type 'ns)
+             ((symbol-function 'framep-on-display) (lambda (&rest _) type))
+             ((symbol-function 'frame-monitor-attributes)
+              (lambda (&rest _)
+                '((name . "Left") (geometry -1920 -100 1920 1080)))))
+    (should (equal '(-960 440) (pdf-util-frame-screen)))
+    (dolist (other '(t x pgtk w32 mac nil))
+      (setq type other)
+      (should-not (pdf-util-frame-screen)))))

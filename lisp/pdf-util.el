@@ -847,6 +847,15 @@ See also `regexp-quote'."
     ;; happening.
     (wrong-type-argument 0)))
 
+(defun pdf-util-frame-screen (&optional frame)
+  "Return the screen that shows FRAME, as a point (X Y) in its middle.
+Return nil if FRAME, by default the selected one, is not a graphical
+frame of Emacs on macOS."
+  (when (eq (framep-on-display frame) 'ns)
+    (pcase (alist-get 'geometry (frame-monitor-attributes frame))
+      (`(,x ,y ,width ,height)
+       (list (+ x (/ width 2)) (+ y (/ height 2)))))))
+
 (defvar pdf-view-use-scaling)
 
 (defun pdf-util-frame-scale-factor ()
