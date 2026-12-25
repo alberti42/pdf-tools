@@ -1,5 +1,5 @@
 -*- org -*-
-* Version 2.3.3 (unreleased)
+* Version 2.3.3
 ** Fixes
 - Work around a bug of Emacs 30 and later that fills its image cache with copies of the same page.
   + The bug: when ~create-image~ is given an image with clickable areas (a ~:map~), it loads the image two more times, and one more time whenever the same image is created again.  The copies are never displayed, and stay in the image cache until Emacs evicts them.  PDF Tools uses a ~:map~ for the links, annotations and text of a page, so nearly every page was affected.
