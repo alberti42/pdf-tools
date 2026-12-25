@@ -680,7 +680,7 @@ and so does one whose file changed on disk."
                 (lookup-key pdf-view-mode-map "i"))
     (should (equal (sort keys (lambda (a b) (string< (car a) (car b))))
                    '(("+" . pdf-view-enlarge) ("-" . pdf-view-shrink)
-                     ("o" . image-save) ("r" . pdf-view-rotate))))))
+                     ("o" . pdf-view-save-page-image) ("r" . pdf-view-rotate))))))
 
 (ert-deftest pdf-view-render-options-from-modes ()
   (with-temp-buffer
@@ -1303,3 +1303,20 @@ The requests are not sent to the server."
                 ((symbol-function 'pdf-view-redisplay) #'ignore))
         (pdf-view--update-screen 'left)
         (should (equal '(1 1) pdf-info-screen))))))
+
+(ert-deftest pdf-view-save-page-image-in-srgb ()
+  (pdf-test-with-test-pdf
+    (pdf-view-mode)
+    (set-window-buffer (selected-window) (current-buffer))
+    (setq pdf-info-screen '(1 1))
+    (let ((file (make-temp-file "pdf-view" nil ".png"))
+          (width (car (pdf-view-desired-image-size 1))))
+      (unwind-protect
+          (progn
+            (pdf-view-save-page-image file)
+            (should (equal (pdf-info-renderpage 1 width)
+                           (with-temp-buffer
+                             (set-buffer-multibyte nil)
+                             (insert-file-contents-literally file)
+                             (buffer-string)))))
+        (delete-file file)))))

@@ -4,7 +4,7 @@
 - A page is rendered in the colors of the screen that shows it.  Emacs on macOS drew a page in sRGB, and converted its colors to those of the screen each time it drew it, i.e. at each step while a page scrolled.  Now the server converts the colors once, when it renders the page.  Measured on a MacBook with a built-in Retina display: a scroll step takes 12 ms instead of 21 ms, and rendering a page takes about 30 ms more.  The colors on the screen and the memory Emacs takes stay the same.
 - When an Emacs frame moves to another screen, its pages are rendered again in the colors of that screen.  A PDF shown on two screens at once is rendered for one of them; on the other one its colors are right too, and it scrolls at the speed it had before.
 - This needs epdfinfo 1.4.0.  With an older epdfinfo, and on other systems, pages are rendered in sRGB as before.
-- An image of a region (~pdf-view-extract-region-image~) is in sRGB as before.
+- An image of a region (~pdf-view-extract-region-image~) is in sRGB as before.  So is the image of a page that =i o= saves: the key now runs the new command ~pdf-view-save-page-image~, because ~image-save~ would save the page in the colors of the screen.
 
 * Version 2.3.3
 ** Fixes

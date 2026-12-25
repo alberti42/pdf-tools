@@ -533,7 +533,7 @@ is the window to check.  SPEC nil reads no argument."
       (define-key image-map "+" #'pdf-view-enlarge)
       (define-key image-map "-" #'pdf-view-shrink)
       (define-key image-map "r" #'pdf-view-rotate)
-      (define-key image-map "o" #'image-save)
+      (define-key image-map "o" #'pdf-view-save-page-image)
       (define-key map "i" image-map))
     ;; Fit the image to the window
     (define-key map "W"               'pdf-view-fit-width-to-window)
@@ -2308,6 +2308,20 @@ This is more useful for commands like
       edges
       pdf-view-selection-style))
    (cdr pdf-view-active-region)))
+
+(defun pdf-view-save-page-image (file)
+  "Save the current page as a PNG image in FILE.
+The image has the width of the page in the window, and is in sRGB; the
+image the window shows can have the colors of the screen (see
+`pdf-info-render-for-screen')."
+  (interactive
+   (progn (pdf-view-assert-images)
+          (list (read-file-name "Write image to file: "))))
+  (let* ((page (pdf-view-current-page))
+         (data (pdf-info-renderpage
+                page (car (pdf-view-desired-image-size page))))
+         (coding-system-for-write 'binary))
+    (write-region data nil file)))
 
 (defun pdf-view-extract-region-image (regions &optional page size
                                               output-buffer no-display-p)
