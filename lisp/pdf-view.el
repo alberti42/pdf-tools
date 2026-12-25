@@ -321,6 +321,7 @@ See `pdf-view-read-mode-line-data'.")
 
 (defvar-local pdf-view--document-generation 0
   "How many times the document of the buffer has been closed.
+A change of `pdf-info-screen' counts as well.
 
 A revert closes the document and opens the file again, which may have
 changed.  A request to the server, or an image drawn, records the
@@ -1603,11 +1604,43 @@ and the image cache of Emacs keeps both besides the image displayed."
          ,image))))
 
 (defun pdf-view--update-screen (window)
-  "Record the screen that shows WINDOW, if none is recorded.
-The pages of the buffer, which WINDOW shows, are rendered in the colors
-of `pdf-info-screen'."
-  (unless pdf-info-screen
-    (setq pdf-info-screen (pdf-util-frame-screen (window-frame window)))))
+  "Have the pages of the buffer rendered for the screen that shows WINDOW.
+WINDOW shows the buffer.  If the buffer is on several screens, keep the
+one its pages are rendered for: macOS converts their colors on the
+others.  When `pdf-info-screen' changes, render the pages again."
+  (let ((screen (pdf-util-frame-screen (window-frame window))))
+    (unless (or (null screen)
+                (equal screen pdf-info-screen)
+                (and pdf-info-screen
+                     (cl-some (lambda (win)
+                                (equal pdf-info-screen
+                                       (pdf-util-frame-screen
+                                        (window-frame win))))
+                              (get-buffer-window-list nil nil 'visible))))
+      (let ((changed pdf-info-screen))
+        (setq pdf-info-screen screen)
+        (when changed
+          (pdf-cache-clear-images)
+          ;; Also drops the pages being rendered for the old screen.
+          (pdf-view--next-document-generation))))))
+
+(defun pdf-view--update-screen-of-frame (frame)
+  "Call `pdf-view--update-screen' for the PDF windows of FRAME.
+It is on `move-frame-functions'."
+  (when (pdf-util-frame-screen frame)
+    (dolist (window (window-list frame 'no-minibuffer))
+      (with-current-buffer (window-buffer window)
+        (when (derived-mode-p 'pdf-view-mode)
+          (pdf-view--update-screen window))))))
+
+(defun pdf-view--update-screens (&rest _)
+  "Call `pdf-view--update-screen-of-frame' for each visible frame.
+It is on `display-monitors-changed-functions'."
+  (mapc #'pdf-view--update-screen-of-frame (visible-frame-list)))
+
+(add-hook 'move-frame-functions #'pdf-view--update-screen-of-frame)
+;; Since Emacs 29.1.
+(add-hook 'display-monitors-changed-functions #'pdf-view--update-screens)
 
 (defun pdf-view-create-page (page &optional window)
   "Create an image of PAGE for display on WINDOW."

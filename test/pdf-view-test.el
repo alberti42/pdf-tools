@@ -1257,3 +1257,49 @@ The requests are not sent to the server."
                               (pdf-view-extract-region-image
                                '(1 (0 0 1 1)) 1 '(100 . 100)
                                output t)))))))))))
+
+(ert-deftest pdf-view-pages-rendered-again-on-another-screen ()
+  "Moving the frame to another screen drops the images of the old one."
+  (pdf-test-with-test-pdf
+    (pdf-view-mode)
+    (set-window-buffer (selected-window) (current-buffer))
+    (let ((screen '(720 450))
+          (generation pdf-view--document-generation))
+      (cl-letf (((symbol-function 'pdf-util-frame-screen)
+                 (lambda (&rest _) screen)))
+        (pdf-view--update-screen (selected-window))
+        (should (equal '(720 450) pdf-info-screen))
+        (should (eq generation pdf-view--document-generation))
+        (pdf-cache-put-image 1 100 "old screen")
+        ;; The frame moves on the same screen.
+        (run-hook-with-args 'move-frame-functions (selected-frame))
+        (should (pdf-cache-lookup-image 1 100))
+        (setq screen '(2400 540))
+        (run-hook-with-args 'move-frame-functions (selected-frame))
+        (should (equal '(2400 540) pdf-info-screen))
+        (should-not (pdf-cache-lookup-image 1 100))
+        (should-not (eq generation pdf-view--document-generation))
+        ;; A frame that has no screen changes nothing.
+        (setq screen nil)
+        (pdf-view--update-screen (selected-window))
+        (should (equal '(2400 540) pdf-info-screen))))))
+
+(ert-deftest pdf-view-buffer-on-two-screens-keeps-one ()
+  "A PDF shown on two screens is not rendered again at each redisplay."
+  (pdf-test-with-test-pdf
+    (pdf-view-mode)
+    (cl-letf (((symbol-function 'get-buffer-window-list)
+               (lambda (&rest _) '(left right)))
+              ((symbol-function 'window-frame) #'identity)
+              ((symbol-function 'pdf-util-frame-screen)
+               (lambda (frame)
+                 (pcase frame ('left '(1 1)) ('right '(2 2)) ('new '(3 3))))))
+      (pdf-view--update-screen 'right)
+      (pdf-view--update-screen 'left)
+      (should (equal '(2 2) pdf-info-screen))
+      ;; No window shows the buffer on the screen (2 2) any more.
+      (cl-letf (((symbol-function 'get-buffer-window-list)
+                 (lambda (&rest _) '(left new)))
+                ((symbol-function 'pdf-view-redisplay) #'ignore))
+        (pdf-view--update-screen 'left)
+        (should (equal '(1 1) pdf-info-screen))))))
