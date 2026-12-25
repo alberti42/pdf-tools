@@ -1,4 +1,12 @@
 -*- org -*-
+* Version 2.3.3 (unreleased)
+** Fixes
+- Work around a bug of Emacs 30 and later that fills its image cache with copies of the same page.
+  + The bug: when ~create-image~ is given an image with clickable areas (a ~:map~), it loads the image two more times, and one more time whenever the same image is created again.  The copies are never displayed, and stay in the image cache until Emacs evicts them.  PDF Tools uses a ~:map~ for the links, annotations and text of a page, so nearly every page was affected.
+  + The workaround: PDF Tools creates the image without the ~:map~ and adds the ~:map~ afterwards.  Links, annotations and text work as before.
+  + The effect on macOS, measured with 30 pages shown one after the other: the size of the image cache that ~image-cache-size~ reports is 419 MB instead of 816 MB, but the memory Emacs takes is 150 MB instead of 166 MB.  The likely reason for the difference is that ~image-cache-size~ counts each image at its decoded size, while macOS decodes an image only when it is drawn, and the copies never are.  The saving on macOS is therefore real but moderate.
+  + It was not measured on other systems.  In the worst case, where Emacs keeps every copy decoded, the images of the pages took 3 to 4 times the memory of one image per page; the workaround avoids the copies that ~create-image~ makes.
+
 * Version 2.3.2
 ** Fixes
 - With ~scroll-margin~ set to 2 or more, a PDF window keeps its place when the minibuffer grows or shrinks, e.g. on =C-x C-f= and =C-g= in the edit buffer of an annotation.  It showed a lower part of the next page, where the annotations of the page before were gone, until a click in the window.

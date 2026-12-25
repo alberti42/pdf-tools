@@ -1574,16 +1574,33 @@ See also `pdf-view-use-imagemagick'."
 
 (defmacro pdf-view-create-image (data &rest props)
   ;; TODO: add DATA and PROPS to docstring.
-  "Like `create-image', but with set DATA-P and TYPE arguments."
+  "Like `create-image', but with set DATA-P and TYPE arguments.
+
+The :map of PROPS is added to the image after `create-image' has
+returned.  Given a :map, `create-image' of Emacs 30 and later loads the
+image twice to compute its :original-map, which PDF Tools does not use,
+and the image cache of Emacs keeps both besides the image displayed."
   (declare (indent 1) (debug t))
-  (let ((image-data (make-symbol "data")))
-    `(let ((,image-data ,data))
-       (apply #'create-image ,image-data (pdf-view-image-type) t ,@props
-              (cl-list*
-               :relief (or pdf-view-image-relief 0)
-               (when (and (eq (framep-on-display) 'mac)
-                          (= (pdf-util-frame-scale-factor) 2))
-                 (list :data-2x ,image-data)))))))
+  (let ((image-data (make-symbol "data"))
+        (image-props (make-symbol "props"))
+        (image (make-symbol "image"))
+        (map (make-symbol "map")))
+    `(let* ((,image-data ,data)
+            (,image-props (list ,@props))
+            (,map (plist-get ,image-props :map))
+            (,image
+             (apply #'create-image ,image-data (pdf-view-image-type) t
+                    (append
+                     (cl-loop for (key value) on ,image-props by #'cddr
+                              unless (eq key :map)
+                              append (list key value))
+                     (list :relief (or pdf-view-image-relief 0))
+                     (when (and (eq (framep-on-display) 'mac)
+                                (= (pdf-util-frame-scale-factor) 2))
+                       (list :data-2x ,image-data))))))
+       (if (and ,image ,map)
+           (nconc ,image (list :map ,map))
+         ,image))))
 
 (defun pdf-view-create-page (page &optional window)
   "Create an image of PAGE for display on WINDOW."

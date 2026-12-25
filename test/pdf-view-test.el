@@ -436,6 +436,28 @@ Emacs on CI lacks PNG support."
           (should (equal 900 (plist-get props :width)))
           (should (equal 1165 (plist-get props :height))))))))
 
+(ert-deftest pdf-view-create-image-adds-the-map-itself ()
+  "`create-image' is not given the :map, and the image has it.
+Given one, `create-image' of Emacs 30 and later loads the image twice
+more.  It is replaced because Emacs on CI lacks PNG support."
+  (let ((map '(((rect . ((0 . 0) . (10 . 10))) link-1-1 (pointer hand))))
+        props)
+    (cl-letf (((symbol-function 'pdf-view-image-type) (lambda () 'png))
+              ((symbol-function 'create-image)
+               (lambda (data type _data-p &rest p)
+                 (setq props (copy-sequence p))
+                 (append (list 'image :type type :data data) p))))
+      (let ((image (pdf-view-create-image "data"
+                     :width 100 :map map :pointer 'arrow)))
+        (should-not (plist-member props :map))
+        (should (equal 100 (plist-get props :width)))
+        (should (eq 'arrow (plist-get props :pointer)))
+        (should (eq map (plist-get (cdr image) :map)))
+        (should (equal "data" (plist-get (cdr image) :data))))
+      (should-not (plist-member
+                   (cdr (pdf-view-create-image "data" :width 100 :map nil))
+                   :map)))))
+
 (ert-deftest pdf-view-create-page-renders-at-the-width-it-needs ()
   "A cached image of another width is not used; the page is rendered anew.
 `create-image' and `pdf-view-image-type' are replaced because Emacs on
@@ -449,7 +471,7 @@ CI lacks PNG support."
                  (lambda (_page width &rest _) (push width rendered) "fresh"))
                 ((symbol-function 'pdf-view-image-type) (lambda () 'png))
                 ((symbol-function 'create-image)
-                 (lambda (d &rest _) (setq data d))))
+                 (lambda (d &rest _) (setq data d) (list 'image :data d))))
         (let ((pdf-view-display-size 1.0)
               (pdf-view-max-image-width 600))
           (pdf-cache-put-image 1 900 "wider")
