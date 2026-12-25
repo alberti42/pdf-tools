@@ -10,8 +10,9 @@ name: Build epdfinfo
 
 on:
   # Any branch, but only when the server or these workflows change.
+  # merged is the same commit as master, so it is not built again.
   push:
-    branches: ['**']
+    branches: ['**', '!merged']
     paths:
       - 'server/**'
       - '.github/workflows/server-build.yml'
