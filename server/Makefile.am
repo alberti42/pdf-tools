@@ -15,6 +15,10 @@ if HAVE_W32
 epdfinfo_LDADD += -lshlwapi
 endif
 
+if HAVE_DARWIN
+epdfinfo_LDFLAGS = -framework CoreGraphics -framework CoreFoundation
+endif
+
 SYNCTEX_UPSTREAM = svn://tug.org/texlive/trunk/Build/source/texk/web2c/synctexdir
 SYNCTEX_FILES = synctex_parser.c		\
 		synctex_parser.h		\

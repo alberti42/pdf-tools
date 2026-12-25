@@ -424,6 +424,22 @@ middle of a redisplay."
       (pdf-info-set-render-options nil)
       (should (equal plain (pdf-info-renderpage 1 100))))))
 
+(ert-deftest pdf-info-renderpage-in-colors-of-screen ()
+  (pdf-test-with-test-pdf
+    (let ((plain (pdf-info-renderpage 1 100)))
+      (should-not (string-match-p "iCCP" plain))
+      ;; No screen contains this point.
+      (should (equal plain (pdf-info-renderpage
+                            1 100 :render/screen "-30000 -30000")))
+      (should (equal plain (pdf-info-renderpage 1 100 :render/screen "")))
+      (should-error (pdf-info-renderpage 1 100 :render/screen "1"))
+      (should-error (pdf-info-renderpage 1 100 :render/screen "1 2 3"))
+      ;; The main screen contains this one, if there is a screen.
+      (let ((image (pdf-info-renderpage 1 100 :render/screen "1 1")))
+        (if (string-match-p "iCCP" image)
+            (should (eq system-type 'darwin))
+          (should (equal plain image)))))))
+
 (ert-deftest pdf-info-render-options-older-server ()
   (pdf-test-with-test-pdf
     ;; A server older than 1.1.0 keeps the options of the document.

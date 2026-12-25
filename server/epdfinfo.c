@@ -37,6 +37,9 @@
 #include <fcntl.h>
 #include <errno.h>
 #include <png.h>
+#ifdef __APPLE__
+#include <CoreGraphics/CoreGraphics.h>
+#endif
 #include <math.h>
 #include <regex.h>
 #include "synctex_parser.h"
@@ -746,17 +749,120 @@ image_render_page(PopplerDocument *pdf, PopplerPage *page,
   return NULL;
 }
 
+#ifdef __APPLE__
+/* Return the color space of the screen that contains POINT, or NULL if
+   there is none, or if its colors are not RGB.  */
+static CGColorSpaceRef
+screen_color_space (const screen_point_t *point)
+{
+  CGDirectDisplayID display;
+  uint32_t count = 0;
+  CGColorSpaceRef space;
+
+  if (! point->given
+      || CGGetDisplaysWithPoint (CGPointMake (point->x, point->y), 1,
+                                 &display, &count) != kCGErrorSuccess
+      || count == 0)
+    return NULL;
+
+  space = CGDisplayCopyColorSpace (display);
+  if (space && CGColorSpaceGetModel (space) != kCGColorSpaceModelRGB)
+    {
+      CGColorSpaceRelease (space);
+      return NULL;
+    }
+  return space;
+}
+
+/* Convert the pixels of SURFACE from sRGB to SPACE.  Return FALSE, and
+   leave SURFACE as it is, if this fails.  */
+static gboolean
+image_convert_colors (cairo_surface_t *surface, CGColorSpaceRef space)
+{
+  int width = cairo_image_surface_get_width (surface);
+  int height = cairo_image_surface_get_height (surface);
+  int stride = cairo_image_surface_get_stride (surface);
+  CGBitmapInfo info = (CGBitmapInfo) kCGImageAlphaNoneSkipFirst
+    | kCGBitmapByteOrder32Host;
+  CGColorSpaceRef srgb = CGColorSpaceCreateWithName (kCGColorSpaceSRGB);
+  CFDataRef pixels = NULL;
+  CGDataProviderRef provider = NULL;
+  CGImageRef image = NULL;
+  CGContextRef context = NULL;
+  gboolean converted = FALSE;
+
+  cairo_surface_flush (surface);
+  /* A copy, because the result is drawn into SURFACE.  */
+  pixels = CFDataCreate (NULL, cairo_image_surface_get_data (surface),
+                         (CFIndex) stride * height);
+  if (pixels)
+    provider = CGDataProviderCreateWithCFData (pixels);
+  if (srgb && provider)
+    image = CGImageCreate (width, height, 8, 32, stride, srgb, info,
+                           provider, NULL, false, kCGRenderingIntentDefault);
+  if (image)
+    context = CGBitmapContextCreate (cairo_image_surface_get_data (surface),
+                                     width, height, 8, stride, space, info);
+  if (context)
+    {
+      CGContextSetBlendMode (context, kCGBlendModeCopy);
+      CGContextDrawImage (context, CGRectMake (0, 0, width, height), image);
+      CGContextFlush (context);
+      cairo_surface_mark_dirty (surface);
+      converted = TRUE;
+    }
+
+  if (context) CGContextRelease (context);
+  if (image) CGImageRelease (image);
+  if (provider) CGDataProviderRelease (provider);
+  if (pixels) CFRelease (pixels);
+  if (srgb) CGColorSpaceRelease (srgb);
+  return converted;
+}
+
+/* Put SURFACE, which is written to PNG_PTR, in the colors of the screen
+   that contains POINT, and the ICC profile of the screen in INFO_PTR.
+   If this is not possible, SURFACE stays in sRGB, without a profile.
+
+   Emacs on macOS converts the colors of an image to those of the screen
+   each time it draws the image, e.g. at each step while a page scrolls,
+   unless the image has the very profile of the screen.  */
+static void
+image_use_screen_colors (cairo_surface_t *surface, const screen_point_t *point,
+                         png_structp png_ptr, png_infop info_ptr)
+{
+  CGColorSpaceRef space = screen_color_space (point);
+  CFDataRef profile = space ? CGColorSpaceCopyICCData (space) : NULL;
+
+  if (profile)
+    {
+      png_set_iCCP (png_ptr, info_ptr, "screen", PNG_COMPRESSION_TYPE_BASE,
+                    CFDataGetBytePtr (profile), CFDataGetLength (profile));
+      /* libpng leaves out a profile it takes for invalid.  */
+      if (png_get_valid (png_ptr, info_ptr, PNG_INFO_iCCP)
+          && ! image_convert_colors (surface, space))
+        png_set_invalid (png_ptr, info_ptr, PNG_INFO_iCCP);
+      CFRelease (profile);
+    }
+  if (space)
+    CGColorSpaceRelease (space);
+}
+#endif
+
 /**
  * Write an image to a filename.
  *
  * @param cr The cairo context encapsulating the image.
  * @param filename The filename to be written to.
  * @param type The desired image type.
+ * @param screen A PNG is written in the colors of the screen that
+ *        contains this point.  Used on macOS only.
  *
  * @return 1 if the image was written successfully, else 0.
  */
 static gboolean
-image_write (cairo_surface_t *surface, const char *filename, enum image_type type)
+image_write (cairo_surface_t *surface, const char *filename, enum image_type type,
+             const screen_point_t *screen)
 {
 
   int i, j;
@@ -824,6 +930,9 @@ image_write (cairo_surface_t *surface, const char *filename, enum image_type typ
 
         png_set_filter (png_ptr, PNG_FILTER_TYPE_BASE,
                         PNG_FILTER_NONE);
+#ifdef __APPLE__
+        image_use_screen_colors (surface, screen, png_ptr, info_ptr);
+#endif
         png_write_info (png_ptr, info_ptr);
         row = g_malloc (3 * width);
         for (i = 0; i < height; ++i)
@@ -855,12 +964,13 @@ image_write (cairo_surface_t *surface, const char *filename, enum image_type typ
 }
 
 static void
-image_write_print_response(cairo_surface_t *surface, enum image_type type)
+image_write_print_response(cairo_surface_t *surface, enum image_type type,
+                           const screen_point_t *screen)
 {
   char *filename = mktempfile ();
 
   perror_if_not (filename, "Unable to create temporary file");
-  if (image_write (surface, filename, type))
+  if (image_write (surface, filename, type, screen))
     {
       OK_BEGIN ();
       print_response_string (filename, NEWLINE);
@@ -1244,6 +1354,19 @@ command_arg_parse_arg (const epdfinfo_t *ctx, const char *arg,
         cmd_arg->value.color.blue = b * 257;
       }
       break;
+    case ARG_SCREEN_POINT:
+      {
+        screen_point_t *p = &cmd_arg->value.screen_point;
+        int end = -1;
+
+        p->x = p->y = 0;
+        p->given = (*arg != '\0');
+        cerror_if_not (! p->given
+                       || (2 == sscanf (arg, "%d %d%n", &p->x, &p->y, &end)
+                           && end >= 0 && ! arg[end]),
+                       error_msg, "Expected a point on a screen: %s", arg);
+      }
+      break;
     case ARG_INVALID:
     default:
       internal_error ("switch fell through");
@@ -1364,6 +1487,10 @@ command_arg_print(const command_arg_t *arg)
                 c->green >> 8, c->blue >> 8);
         break;
       }
+    case ARG_SCREEN_POINT:
+      if (arg->value.screen_point.given)
+        printf ("%d %d", arg->value.screen_point.x, arg->value.screen_point.y);
+      break;
     case ARG_REST:
       {
         int i;
@@ -1396,6 +1523,7 @@ command_arg_type_size(command_arg_type_t type)
     case ARG_EDGES_OR_POSITION: /* fall */
     case ARG_EDGES: return sizeof (arg.value.rectangle);
     case ARG_COLOR: return sizeof (arg.value.color);
+    case ARG_SCREEN_POINT: return sizeof (arg.value.screen_point);
     case ARG_REST: return sizeof (arg.value.rest);
     default:
       internal_error ("switch fell through");
@@ -3632,7 +3760,7 @@ cmd_renderpage (const epdfinfo_t *ctx, const command_arg_t *args)
     }
 
  theend:
-  image_write_print_response (surface, PNG);
+  image_write_print_response (surface, PNG, &render.screen);
 
  error:
   if (error_msg) g_free (error_msg);
@@ -3833,6 +3961,7 @@ const document_option_t document_options [] =
     DEC_DOPT (":render/background", ARG_COLOR, render.bg),
     DEC_DOPT (":render/gamma", ARG_DOUBLE, render.gamma),
     DEC_DOPT (":render/gammabeforeinvert", ARG_BOOL, render.gammabeforeinvert),
+    DEC_DOPT (":render/screen", ARG_SCREEN_POINT, render.screen),
   };
 
 /* Parse VALUE as the value of the document option KEY into OPTS.

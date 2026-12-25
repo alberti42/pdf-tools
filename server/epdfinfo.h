@@ -27,7 +27,7 @@
    shape, the minor number when a command is added, the patch number for
    a fix.  pdf-info.el compares it with `pdf-info-epdfinfo-version'; keep
    the two equal, and record each version in server/CHANGELOG.md. */
-#define EPDFINFO_VERSION "1.3.0"
+#define EPDFINFO_VERSION "1.4.0"
 
 /* Some library functions print warnings to stdout, inhibit it. */
 #define DISCARD_STDOUT(saved_fd)                \
@@ -181,6 +181,7 @@ typedef enum
     ARG_EDGES,
     ARG_EDGES_OR_POSITION,
     ARG_COLOR,
+    ARG_SCREEN_POINT,
     ARG_REST
   } command_arg_type_t;
 
@@ -191,6 +192,14 @@ typedef struct
   size_t offset;
 } document_option_t;
 
+/* A point in the coordinates of the screens: from the top left of the
+   main screen, as in the geometry Emacs reports.  */
+typedef struct
+{
+  gboolean given;
+  int x, y;
+} screen_point_t;
+
 typedef struct
 {
   PopplerColor bg, fg;
@@ -198,6 +207,7 @@ typedef struct
   gboolean printed;
   gboolean gammabeforeinvert;
   gdouble gamma;
+  screen_point_t screen;        /* render in the colors of this screen */
 } render_options_t;
 
 typedef struct
@@ -231,6 +241,7 @@ typedef struct
     gdouble edge;
     PopplerColor color;
     PopplerRectangle rectangle;
+    screen_point_t screen_point;
 #ifdef HAVE_POPPLER_ANNOT_MARKUP
     PopplerQuadrilateral quadrilateral;
 #endif

@@ -17,6 +17,18 @@ changes the server.
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-25
+
+### Added
+
+- `renderpage` takes the option `:render/screen` with a point `X Y`, in
+  the coordinates Emacs reports for the screens.  On macOS the PNG is
+  then in the colors of the screen that contains the point, and has the
+  ICC profile of that screen.  Emacs draws it without converting its
+  colors, which it otherwise does each time it draws the image.  With
+  an empty value, which is the default, if no screen contains the
+  point, and on other systems, the PNG is in sRGB as before.
+
 ## [1.3.0] - 2026-11-29
 
 ### Added

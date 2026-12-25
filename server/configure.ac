@@ -72,6 +72,7 @@ if test "$HAVE_POPPLER_NEW_FROM_STREAM" = yes; then
 fi
 
 AC_CANONICAL_HOST
+AM_CONDITIONAL([HAVE_DARWIN], [case $host_os in darwin*) true;; *) false;; esac])
 # Checks for header files.
 AC_CHECK_HEADERS([stdlib.h string.h strings.h err.h])
 
